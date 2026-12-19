@@ -771,7 +771,7 @@ void wgemm_down(const Expert& expert, const uint16_t* act_bf16, int tokens,
     });
 }
 
-#ifndef SEPPIA_HAS_SM120A
+#if !defined(SEPPIA_HAS_SM120A) && !defined(SEPPIA_HAS_SM101A)
 bool wgemm_nvfp4_supported(ExpertFormat, GateUpLayout, bool, const LaunchPolicy&,
                            const Shape&) noexcept {
     return false;
@@ -790,7 +790,9 @@ void wgemm_down_nvfp4(const Expert&, const uint8_t*, const uint8_t*, const float
                       const RouteWork&, uint16_t*, const LaunchPolicy&, cudaStream_t) {
     SEPPIA_CHECK(false, "moe::wgemm_down_nvfp4: requires sm_120a/sm_120f build");
 }
+#endif
 
+#ifndef SEPPIA_HAS_SM120A
 bool wgemm_mxfp4_supported(ExpertFormat, GateUpLayout, bool, const LaunchPolicy&,
                            const Shape&) noexcept {
     return false;
