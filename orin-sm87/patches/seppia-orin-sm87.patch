@@ -1,0 +1,3957 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index d61a34e..d884499 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -6,6 +6,7 @@ option(SEPPIA_ENABLE_CUDA "Build CUDA backend, kernels, and GPU tests" ON)
+ option(SEPPIA_BUILD_TESTS "Build Seppia test targets" ON)
+ option(SEPPIA_BUILD_CLI "Build Seppia CLI binary" ON)
+ option(SEPPIA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors on Seppia targets" OFF)
++option(SEPPIA_PORTABLE_RUNTIME "Statically link libstdc++/libgcc and the CUDA runtime" OFF)
+ 
+ set(CMAKE_CXX_STANDARD 20)
+ set(CMAKE_CXX_STANDARD_REQUIRED ON)
+@@ -36,6 +37,14 @@ if(SEPPIA_ENABLE_CUDA)
+   endif()
+ endif()
+ 
++set(SEPPIA_CUDART CUDA::cudart)
++if(SEPPIA_PORTABLE_RUNTIME)
++  set(SEPPIA_CUDART CUDA::cudart_static)
++  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
++    add_link_options("$<$<LINK_LANGUAGE:CXX>:-static-libstdc++;-static-libgcc>")
++  endif()
++endif()
++
+ if(MSVC)
+   add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/utf-8;/Zc:__cplusplus;/bigobj>")
+   add_compile_definitions(_CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+@@ -399,7 +408,7 @@ if(SEPPIA_ENABLE_CUDA)
+     src/core/uploader.cpp
+     src/core/vmm.cpp
+   )
+-  seppia_link(seppia_core_cuda PUBLIC seppia_core_host CUDA::cudart)
++  seppia_link(seppia_core_cuda PUBLIC seppia_core_host ${SEPPIA_CUDART})
+   if(SEPPIA_HAS_SM120A_ENABLED)
+     set(_seppia_120_defs SEPPIA_HAS_SM120A=1)
+     if(CMAKE_CUDA_COMPILER_VERSION VERSION_GREATER_EQUAL "12.9")
+@@ -749,6 +758,7 @@ if(SEPPIA_ENABLE_CUDA)
+       seppia_text
+       seppia_image
+       seppia_engine_cuda
++      spdlog::spdlog
+     )
+     if(WIN32)
+       target_sources(seppia PRIVATE src/cli/seppia.manifest)
+@@ -918,7 +928,7 @@ if(SEPPIA_BUILD_TESTS)
+   if(SEPPIA_ENABLE_CUDA)
+     if(NOT WIN32)
+       add_executable(vram_balloon tools/vram_balloon.cu)
+-      target_link_libraries(vram_balloon PRIVATE CUDA::cudart)
++      target_link_libraries(vram_balloon PRIVATE ${SEPPIA_CUDART})
+       seppia_apply_warnings(vram_balloon)
+     endif()
+ 
+diff --git a/CMakePresets.json b/CMakePresets.json
+index a7433be..102845a 100644
+--- a/CMakePresets.json
++++ b/CMakePresets.json
+@@ -66,6 +66,17 @@
+         "CMAKE_CUDA_ARCHITECTURES": "121"
+       }
+     },
++    {
++      "name": "orin",
++      "inherits": "dev",
++      "displayName": "Jetson/DRIVE Orin (sm_87 SASS only, portable runtime, CLI only)",
++      "binaryDir": "${sourceDir}/build/orin",
++      "cacheVariables": {
++        "CMAKE_CUDA_ARCHITECTURES": "87-real",
++        "SEPPIA_PORTABLE_RUNTIME": "ON",
++        "SEPPIA_BUILD_TESTS": "OFF"
++      }
++    },
+     {
+       "name": "release",
+       "inherits": "dev",
+@@ -127,6 +138,10 @@
+       "name": "sm121",
+       "configurePreset": "sm121"
+     },
++    {
++      "name": "orin",
++      "configurePreset": "orin"
++    },
+     {
+       "name": "release",
+       "configurePreset": "release"
+diff --git a/include/seppia/draft.h b/include/seppia/draft.h
+index 6b2dcc1..e5a7ee8 100644
+--- a/include/seppia/draft.h
++++ b/include/seppia/draft.h
+@@ -27,14 +27,14 @@ enum class Kind : uint8_t {
+     hybrid,
+ };
+ 
+-inline constexpr auto k_kind_names = std::to_array<std::pair<std::string_view, Kind>>({
++inline constexpr auto k_kind_names = std::array<std::pair<std::string_view, Kind>, 6>{{
+     {"none", Kind::none},
+     {"dspark", Kind::dspark},
+     {"dflash2", Kind::dflash2},
+     {"mtp", Kind::mtp},
+     {"suffix", Kind::suffix},
+     {"hybrid", Kind::hybrid},
+-});
++}};
+ 
+ enum class Mode : uint8_t {
+     distribution,
+@@ -51,6 +51,7 @@ struct SlotCaps {
+     int max_neural_slots = 0;
+     int max_suffix_slots = 0;
+     std::size_t neural_slot_bytes = 0;
++    std::size_t neural_checkpoint_bytes = 0;
+ 
+     constexpr int max_slots() const noexcept {
+         return max_neural_slots > max_suffix_slots ? max_neural_slots : max_suffix_slots;
+@@ -254,6 +255,11 @@ class Drafter {
+     virtual void warm_slots(std::span<const int> /*slot_counts*/, int /*verify_row_cap*/,
+                             Stream /*stream*/, std::size_t /*vram_floor_bytes*/ = 0) {}
+     virtual void reset_slot(int32_t /*slot_id*/, Stream /*stream*/) {}
++    virtual void init_slot_checkpoints(int /*count*/) {}
++    virtual void save_slot_checkpoint(int32_t /*id*/, int32_t /*slot_id*/,
++                                      int /*prefix_tokens*/, Stream /*stream*/) {}
++    virtual bool restore_slot_checkpoint(int32_t /*id*/, int32_t /*slot_id*/,
++                                         int /*prefix_tokens*/, Stream /*stream*/) { return false; }
+     virtual void retain_slot_prefix(int32_t /*slot_id*/, int /*prefix_tokens*/, Stream /*stream*/) {}
+     virtual void observe_slot(int32_t /*slot_id*/, int /*start_pos*/,
+                               std::span<const int32_t> /*tokens*/,
+diff --git a/include/seppia/edit.h b/include/seppia/edit.h
+index 65db587..388bf4b 100644
+--- a/include/seppia/edit.h
++++ b/include/seppia/edit.h
+@@ -22,12 +22,12 @@ enum class Kind : uint8_t {
+     combined,
+ };
+ 
+-inline constexpr auto k_kind_names = std::to_array<std::pair<std::string_view, Kind>>({
++inline constexpr auto k_kind_names = std::array<std::pair<std::string_view, Kind>, 4>{{
+     {"none", Kind::none},
+     {"ablation", Kind::ablation},
+     {"steer", Kind::steer},
+     {"combined", Kind::combined},
+-});
++}};
+ 
+ constexpr std::string_view name_of(Kind kind) noexcept { return lookup_name(k_kind_names, kind); }
+ 
+diff --git a/include/seppia/engine.h b/include/seppia/engine.h
+index 5358b0e..24e4ed1 100644
+--- a/include/seppia/engine.h
++++ b/include/seppia/engine.h
+@@ -60,14 +60,14 @@ enum class CancelReason : uint8_t {
+ };
+ 
+ inline constexpr auto k_cancel_reason_names =
+-    std::to_array<std::pair<std::string_view, CancelReason>>({
++    std::array<std::pair<std::string_view, CancelReason>, 6>{{
+         {"none", CancelReason::none},
+         {"stop_sequence", CancelReason::stop_sequence},
+         {"client_disconnect", CancelReason::client_disconnect},
+         {"admin", CancelReason::admin_cancel},
+         {"timeout", CancelReason::timeout},
+         {"shutdown", CancelReason::shutdown},
+-    });
++    }};
+ 
+ constexpr std::string_view name_of(CancelReason r) noexcept {
+     return lookup_name(k_cancel_reason_names, r);
+@@ -162,12 +162,12 @@ enum class ReuseMode : uint8_t {
+     parked,
+ };
+ 
+-inline constexpr auto k_reuse_names = std::to_array<std::pair<std::string_view, ReuseMode>>({
++inline constexpr auto k_reuse_names = std::array<std::pair<std::string_view, ReuseMode>, 4>{{
+     {"none", ReuseMode::none},
+     {"extend", ReuseMode::extend},
+     {"checkpoint", ReuseMode::checkpoint},
+     {"parked", ReuseMode::parked},
+-});
++}};
+ 
+ constexpr std::string_view name_of(ReuseMode m) noexcept { return lookup_name(k_reuse_names, m); }
+ 
+@@ -178,12 +178,12 @@ enum class FinishReason : uint8_t {
+     cancelled,
+ };
+ 
+-inline constexpr auto k_finish_names = std::to_array<std::pair<std::string_view, FinishReason>>({
++inline constexpr auto k_finish_names = std::array<std::pair<std::string_view, FinishReason>, 4>{{
+     {"stop", FinishReason::stop},
+     {"length", FinishReason::length},
+     {"ctx_limit", FinishReason::ctx_limit},
+     {"cancelled", FinishReason::cancelled},
+-});
++}};
+ 
+ constexpr std::string_view name_of(FinishReason r) noexcept { return lookup_name(k_finish_names, r); }
+ 
+@@ -230,10 +230,10 @@ enum class LoraMode : uint8_t {
+     dynamic,
+ };
+ 
+-inline constexpr auto k_lora_mode_names = std::to_array<std::pair<std::string_view, LoraMode>>({
++inline constexpr auto k_lora_mode_names = std::array<std::pair<std::string_view, LoraMode>, 2>{{
+     {"folded", LoraMode::folded},
+     {"dynamic", LoraMode::dynamic},
+-});
++}};
+ 
+ constexpr std::string_view name_of(LoraMode m) noexcept {
+     return lookup_name(k_lora_mode_names, m);
+diff --git a/include/seppia/gpu.h b/include/seppia/gpu.h
+index 21f9487..eed31a7 100644
+--- a/include/seppia/gpu.h
++++ b/include/seppia/gpu.h
+@@ -30,30 +30,30 @@ enum class Preset : uint8_t {
+     none,
+ };
+ 
+-inline constexpr auto k_preset_names = std::to_array<std::pair<std::string_view, Preset>>({
++inline constexpr auto k_preset_names = std::array<std::pair<std::string_view, Preset>, 5>{{
+     {"auto", Preset::auto_pick},
+     {"3090", Preset::rtx_3090},
+     {"4090", Preset::rtx_4090},
+     {"5090", Preset::rtx_5090},
+     {"none", Preset::none},
+-});
++}};
+ 
+ inline constexpr auto k_vision_format_names =
+-    std::to_array<std::pair<std::string_view, VisionFormat>>({
++    std::array<std::pair<std::string_view, VisionFormat>, 6>{{
+         {"auto", VisionFormat::auto_pick},
+         {"bf16", VisionFormat::bf16},
+         {"fp8", VisionFormat::fp8},
+         {"int8", VisionFormat::int8},
+         {"int4", VisionFormat::int4},
+         {"w4a8", VisionFormat::int4},
+-    });
++    }};
+ 
+ inline constexpr auto k_vision_mode_names =
+-    std::to_array<std::pair<std::string_view, VisionMode>>({
++    std::array<std::pair<std::string_view, VisionMode>, 3>{{
+         {"off", VisionMode::off},
+         {"resident", VisionMode::resident},
+         {"dynamic", VisionMode::dynamic},
+-    });
++    }};
+ 
+ enum class CtxMode : uint8_t {
+     fixed,
+diff --git a/include/seppia/kv.h b/include/seppia/kv.h
+index 637a712..7a87039 100644
+--- a/include/seppia/kv.h
++++ b/include/seppia/kv.h
+@@ -28,7 +28,7 @@ enum class Format : uint8_t {
+     seal2,
+ };
+ 
+-inline constexpr auto k_format_names = std::to_array<std::pair<std::string_view, Format>>({
++inline constexpr auto k_format_names = std::array<std::pair<std::string_view, Format>, 12>{{
+     {"bf16", Format::bf16},
+     {"fp8", Format::fp8},
+     {"int8", Format::int8},
+@@ -41,7 +41,7 @@ inline constexpr auto k_format_names = std::to_array<std::pair<std::string_view,
+     {"seal42", Format::seal42},
+     {"seal3", Format::seal3},
+     {"seal2", Format::seal2},
+-});
++}};
+ 
+ inline constexpr std::size_t k_format_count = k_format_names.size();
+ 
+diff --git a/include/seppia/tier.h b/include/seppia/tier.h
+index d57f330..ec748b2 100644
+--- a/include/seppia/tier.h
++++ b/include/seppia/tier.h
+@@ -42,11 +42,11 @@ enum class CacheIsolation : uint8_t {
+ };
+ 
+ inline constexpr auto k_cache_isolation_names =
+-    std::to_array<std::pair<std::string_view, CacheIsolation>>({
++    std::array<std::pair<std::string_view, CacheIsolation>, 3>{{
+         {"global", CacheIsolation::global},
+         {"tenant", CacheIsolation::tenant},
+         {"off", CacheIsolation::off},
+-    });
++    }};
+ 
+ constexpr std::string_view name_of(CacheIsolation mode) noexcept {
+     return lookup_name(k_cache_isolation_names, mode);
+@@ -67,11 +67,11 @@ enum class RecurrentStateDtype : uint8_t {
+ };
+ 
+ inline constexpr auto k_recurrent_state_dtype_names =
+-    std::to_array<std::pair<std::string_view, RecurrentStateDtype>>({
++    std::array<std::pair<std::string_view, RecurrentStateDtype>, 3>{{
+         {"fp32", RecurrentStateDtype::fp32},
+         {"fp16", RecurrentStateDtype::fp16},
+         {"bf16", RecurrentStateDtype::bf16},
+-    });
++    }};
+ 
+ constexpr std::string_view name_of(RecurrentStateDtype dtype) noexcept {
+     return lookup_name(k_recurrent_state_dtype_names, dtype);
+diff --git a/include/seppia/types.h b/include/seppia/types.h
+index ee2e324..14a5cde 100644
+--- a/include/seppia/types.h
++++ b/include/seppia/types.h
+@@ -97,12 +97,12 @@ enum class PleIoPreference : uint8_t {
+ };
+ 
+ inline constexpr auto k_ple_io_names =
+-    std::to_array<std::pair<std::string_view, PleIoPreference>>({
++    std::array<std::pair<std::string_view, PleIoPreference>, 4>{{
+         {"auto", PleIoPreference::auto_pick},
+         {"direct", PleIoPreference::direct},
+         {"mmap", PleIoPreference::mmap},
+         {"ram", PleIoPreference::ram},
+-    });
++    }};
+ 
+ constexpr std::string_view name_of(PleIoPreference p) noexcept {
+     return lookup_name(k_ple_io_names, p);
+diff --git a/include/seppia/weights.h b/include/seppia/weights.h
+index 450f0b2..e528d32 100644
+--- a/include/seppia/weights.h
++++ b/include/seppia/weights.h
+@@ -103,7 +103,7 @@ enum class DenseFormat : uint8_t {
+ 
+ static_assert(static_cast<uint8_t>(DenseFormat::exl3) == 15);
+ 
+-inline constexpr auto k_dense_names = std::to_array<std::pair<std::string_view, DenseFormat>>({
++inline constexpr auto k_dense_names = std::array<std::pair<std::string_view, DenseFormat>, 30>{{
+     {"bf16", DenseFormat::bf16},
+     {"fp8", DenseFormat::fp8},
+     {"int8", DenseFormat::int8},
+@@ -134,13 +134,13 @@ inline constexpr auto k_dense_names = std::to_array<std::pair<std::string_view,
+     {"iq2_s", DenseFormat::iq2_s},
+     {"iq3_xxs", DenseFormat::iq3_xxs},
+     {"iq3_s", DenseFormat::iq3_s},
+-});
++}};
+ static_assert(k_dense_names.size() == 30);
+ 
+ using kernels::ExpertFormat;
+ static_assert(static_cast<uint8_t>(ExpertFormat::exl3) == 17);
+ 
+-inline constexpr auto k_expert_names = std::to_array<std::pair<std::string_view, ExpertFormat>>({
++inline constexpr auto k_expert_names = std::array<std::pair<std::string_view, ExpertFormat>, 29>{{
+     {"nvfp4", ExpertFormat::nvfp4},
+     {"mxfp8", ExpertFormat::mxfp8},
+     {"bf16", ExpertFormat::bf16},
+@@ -170,7 +170,7 @@ inline constexpr auto k_expert_names = std::to_array<std::pair<std::string_view,
+     {"iq3_xxs", ExpertFormat::iq3_xxs},
+     {"iq3_s", ExpertFormat::iq3_s},
+     {"mxfp8_block32", ExpertFormat::mxfp8_block32},
+-});
++}};
+ static_assert(k_expert_names.size() == 29);
+ 
+ enum class Exl3DenseMode : uint8_t {
+@@ -179,10 +179,10 @@ enum class Exl3DenseMode : uint8_t {
+ };
+ 
+ inline constexpr auto k_exl3_dense_names =
+-    std::to_array<std::pair<std::string_view, Exl3DenseMode>>({
++    std::array<std::pair<std::string_view, Exl3DenseMode>, 2>{{
+         {"native", Exl3DenseMode::native},
+         {"q8_0", Exl3DenseMode::q8_0},
+-    });
++    }};
+ 
+ using kernels::Exl3Codebook;
+ using kernels::ExpertLayout;
+diff --git a/src/cli/doctor.h b/src/cli/doctor.h
+index 5d6faa6..5ef80f3 100644
+--- a/src/cli/doctor.h
++++ b/src/cli/doctor.h
+@@ -10,7 +10,17 @@
+ #include <cstddef>
+ #include <cstdint>
+ #include <filesystem>
++#if __has_include(<format>)
+ #include <format>
++namespace seppia::cli {
++namespace fmt_compat = std;
++}
++#else
++#include <spdlog/fmt/fmt.h>
++namespace seppia::cli {
++namespace fmt_compat = fmt;
++}
++#endif
+ #include <string>
+ #include <string_view>
+ #include <vector>
+@@ -129,7 +139,7 @@ struct DoctorReport {
+ namespace detail {
+ 
+ inline std::string fmt_gb_u64(std::uint64_t bytes) {
+-    return std::format("{:.1f} GB", static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0));
++    return fmt_compat::format("{:.1f} GB", static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0));
+ }
+ 
+ inline nlohmann::ordered_json gpu_report_json(const DoctorReport& r) {
+@@ -224,44 +234,44 @@ inline nlohmann::ordered_json history_report_json(const DoctorHistoryReport& h)
+ 
+ inline std::string format_build_value(const DoctorReport& r, std::string_view sep) {
+     const std::string cuda_str =
+-        r.build.cuda_toolkit.empty() ? std::string("CUDA unknown") : std::format("CUDA {}", r.build.cuda_toolkit);
++        r.build.cuda_toolkit.empty() ? std::string("CUDA unknown") : fmt_compat::format("CUDA {}", r.build.cuda_toolkit);
+     const bool l2_on = r.build.l2_hints && (!r.cuda_ok || r.has_l2_evict_first);
+     std::string l2_reason = !r.build.l2_hints ? r.build.l2_hints_reason : r.l2_evict_first_reason;
+     if (l2_reason.empty()) l2_reason = "needs CUDA 13.4+ toolkit";
+-    std::string out = std::format("{}{}{}", cuda_str, sep,
+-                                  l2_on ? std::string("l2_hints=on") : std::format("l2_hints=off ({})", l2_reason));
++    std::string out = fmt_compat::format("{}{}{}", cuda_str, sep,
++                                         l2_on ? std::string("l2_hints=on") : fmt_compat::format("l2_hints=off ({})", l2_reason));
+     const std::string drv = gpu::format_cuda_version(r.driver_version);
+     const std::string rt = gpu::format_cuda_version(r.runtime_version);
+-    if (!drv.empty()) out += std::format("{}driver {}", sep, drv);
+-    if (!rt.empty() && rt != r.build.cuda_toolkit) out += std::format("{}runtime {}", sep, rt);
+-    if (r.has_sm120a_build || r.has_sm120a) out += std::format("{}sm120a", sep);
+-    if (r.cuda_ok && r.has_pdl) out += std::format("{}pdl", sep);
++    if (!drv.empty()) out += fmt_compat::format("{}driver {}", sep, drv);
++    if (!rt.empty() && rt != r.build.cuda_toolkit) out += fmt_compat::format("{}runtime {}", sep, rt);
++    if (r.has_sm120a_build || r.has_sm120a) out += fmt_compat::format("{}sm120a", sep);
++    if (r.cuda_ok && r.has_pdl) out += fmt_compat::format("{}pdl", sep);
+     return out;
+ }
+ 
+ inline std::string format_model_value(const DoctorModelReport& m, std::string_view sep) {
+     const std::string path_str =
+         os::path_utf8(m.exists && !m.resolved_path.empty() ? m.resolved_path : m.requested_path);
+-    if (!m.exists) return std::format("{} (not found)", path_str);
++    if (!m.exists) return fmt_compat::format("{} (not found)", path_str);
+     if (!m.ok) {
+-        return std::format("{} (invalid: {})", path_str,
+-                           m.error.empty() ? std::string_view("unreadable") : std::string_view(m.error));
++        return fmt_compat::format("{} (invalid: {})", path_str,
++                                  m.error.empty() ? std::string_view("unreadable") : std::string_view(m.error));
+     }
+     const std::string fam = m.family.empty() ? std::string("unknown") : m.family;
+-    std::string out = std::format("{} [{}{}{}]", path_str, fam, sep, m.is_gguf ? "gguf" : "safetensors");
+-    if (!m.is_gguf && !m.chat_template.empty()) out += std::format("{}template={}", sep, m.chat_template);
+-    if (m.has_mtp) out += std::format("{}mtp={}", sep, m.mtp);
+-    if (!m.dflash2_path.empty()) out += std::format("{}dflash2={}", sep, os::path_utf8(m.dflash2_path.filename()));
+-    if (!m.mmproj_path.empty()) out += std::format("{}mmproj={}", sep, os::path_utf8(m.mmproj_path.filename()));
+-    if (!m.ple_env.empty()) out += std::format("{}ple={}", sep, m.ple_env);
++    std::string out = fmt_compat::format("{} [{}{}{}]", path_str, fam, sep, m.is_gguf ? "gguf" : "safetensors");
++    if (!m.is_gguf && !m.chat_template.empty()) out += fmt_compat::format("{}template={}", sep, m.chat_template);
++    if (m.has_mtp) out += fmt_compat::format("{}mtp={}", sep, m.mtp);
++    if (!m.dflash2_path.empty()) out += fmt_compat::format("{}dflash2={}", sep, os::path_utf8(m.dflash2_path.filename()));
++    if (!m.mmproj_path.empty()) out += fmt_compat::format("{}mmproj={}", sep, os::path_utf8(m.mmproj_path.filename()));
++    if (!m.ple_env.empty()) out += fmt_compat::format("{}ple={}", sep, m.ple_env);
+     return out;
+ }
+ 
+ inline std::string format_cache_value(const DoctorCacheEntry& c, std::string_view sep) {
+-    std::string out = std::format("{}{}{}{}{} files ({})", os::path_utf8(c.dir), sep,
+-                                  c.writable ? "writable" : "read-only", sep, c.files.size(),
+-                                  fmt_gb_u64(c.total_bytes));
+-    if (c.free_bytes > 0) out += std::format("{}{} free", sep, fmt_gb_u64(c.free_bytes));
++    std::string out = fmt_compat::format("{}{}{}{}{} files ({})", os::path_utf8(c.dir), sep,
++                                         c.writable ? "writable" : "read-only", sep, c.files.size(),
++                                         fmt_gb_u64(c.total_bytes));
++    if (c.free_bytes > 0) out += fmt_compat::format("{}{} free", sep, fmt_gb_u64(c.free_bytes));
+     if (!c.files.empty()) {
+         out += " [";
+         const std::size_t show = std::min<std::size_t>(c.files.size(), 3);
+@@ -281,10 +291,10 @@ inline std::string format_history_value(const DoctorHistoryReport& h, std::strin
+         if (h.has_opencode_db && !h.sqlite_ok) tags += ", no libsqlite3";
+         oc += " (" + tags + ")";
+     }
+-    std::string out = std::format("opencode={}{}claude={}", oc, sep, h.has_claude ? "ok" : "none");
++    std::string out = fmt_compat::format("opencode={}{}claude={}", oc, sep, h.has_claude ? "ok" : "none");
+     if (!h.suffix_corpus_env.empty()) {
+-        out += std::format("{}corpus_env={} ({})", sep, os::path_utf8(h.suffix_corpus_env),
+-                           h.has_suffix_corpus_env ? "ok" : "missing");
++        out += fmt_compat::format("{}corpus_env={} ({})", sep, os::path_utf8(h.suffix_corpus_env),
++                                  h.has_suffix_corpus_env ? "ok" : "missing");
+     }
+     return out;
+ }
+@@ -313,29 +323,29 @@ inline nlohmann::ordered_json to_json(const DoctorReport& r) {
+ inline std::string format_doctor_text(const DoctorReport& r, bool is_colour) {
+     namespace pal = palette;
+     const std::string_view sep = is_colour ? " \xc2\xb7 " : " | ";
+-    const std::string mark = is_colour ? std::format("  {}  ", pal::sfumato_mark) : std::string("  .:=#  ");
++    const std::string mark = is_colour ? fmt_compat::format("  {}  ", pal::sfumato_mark) : std::string("  .:=#  ");
+     auto row = [&](int idx, std::string_view label, const std::string& value) {
+         const std::string_view g = (idx < 4) ? std::string_view(mark) : std::string_view("        ");
+-        return is_colour ? std::format("{}{}{:<10}{}  {}{}{}\n", g, pal::smoke500, label, pal::reset,
+-                                       pal::bone100, value, pal::reset)
+-                         : std::format("{}{:<10}  {}\n", g, label, value);
++        return is_colour ? fmt_compat::format("{}{}{:<10}{}  {}{}{}\n", g, pal::smoke500, label, pal::reset,
++                                              pal::bone100, value, pal::reset)
++                         : fmt_compat::format("{}{:<10}  {}\n", g, label, value);
+     };
+ 
+-    std::string out = is_colour ? std::format("{}{}sfumato \xc2\xb7 seppia doctor{}  {}v{}{}\n",
+-                                              mark, pal::bone_bold, pal::reset, pal::smoke400, r.version, pal::reset)
+-                                : std::format("{}sfumato - seppia doctor  v{}\n", mark, r.version);
++    std::string out = is_colour ? fmt_compat::format("{}{}sfumato \xc2\xb7 seppia doctor{}  {}v{}{}\n",
++                                                     mark, pal::bone_bold, pal::reset, pal::smoke400, r.version, pal::reset)
++                                : fmt_compat::format("{}sfumato - seppia doctor  v{}\n", mark, r.version);
+     const std::string gpu_val =
+-        r.cuda_ok ? std::format("{} (sm_{}){}{} / {} free{}{}", r.gpu_name, r.cc, sep,
+-                                detail::fmt_gb_u64(r.vram_free_bytes), detail::fmt_gb_u64(r.vram_total_bytes),
+-                                sep, r.support_status)
++        r.cuda_ok ? fmt_compat::format("{} (sm_{}){}{} / {} free{}{}", r.gpu_name, r.cc, sep,
++                                       detail::fmt_gb_u64(r.vram_free_bytes), detail::fmt_gb_u64(r.vram_total_bytes),
++                                       sep, r.support_status)
+                   : (r.gpu_error.empty() ? std::string("not detected (CUDA device unavailable)")
+-                                         : std::format("not detected ({})", r.gpu_error));
++                                         : fmt_compat::format("not detected ({})", r.gpu_error));
+     out += row(1, "gpu", gpu_val);
+     out += row(2, "build", detail::format_build_value(r, sep));
+     out += row(3, "host",
+                r.ram_total_bytes > 0
+-                   ? std::format("{} / {} free RAM", detail::fmt_gb_u64(r.ram_avail_bytes),
+-                                 detail::fmt_gb_u64(r.ram_total_bytes))
++                   ? fmt_compat::format("{} / {} free RAM", detail::fmt_gb_u64(r.ram_avail_bytes),
++                                        detail::fmt_gb_u64(r.ram_total_bytes))
+                    : std::string("unknown"));
+ 
+     int next_row = 4;
+diff --git a/src/core/heap.cpp b/src/core/heap.cpp
+index 168d45d..1eac02e 100644
+--- a/src/core/heap.cpp
++++ b/src/core/heap.cpp
+@@ -128,6 +128,12 @@ bool probe_vmm(int device) noexcept {
+         supported == 0) {
+         return false;
+     }
++    int integrated = 0;
++    if (dl.api.device_get_attribute(&integrated, CU_DEVICE_ATTRIBUTE_INTEGRATED, cu_dev) !=
++            CUDA_SUCCESS ||
++        integrated != 0) {
++        return false;
++    }
+     const CUmemAllocationProp prop = make_prop(static_cast<int>(cu_dev));
+     std::size_t gran = 0;
+     if (dl.api.mem_get_granularity(&gran, &prop, CU_MEM_ALLOC_GRANULARITY_MINIMUM) !=
+diff --git a/src/core/memory.cpp b/src/core/memory.cpp
+index 7edfed2..cb16850 100644
+--- a/src/core/memory.cpp
++++ b/src/core/memory.cpp
+@@ -8,6 +8,7 @@
+ #include <cuda_runtime.h>
+ 
+ #include <algorithm>
++#include <array>
+ #include <atomic>
+ #include <cstring>
+ #include <new>
+@@ -371,6 +372,26 @@ void MappedHost::reset() noexcept {
+     reserved_bytes_ = 0;
+ }
+ 
++bool is_integrated(int device) noexcept {
++    constexpr int k_max_cached_devices = 64;
++    if (device == -1 && cudaGetDevice(&device) != cudaSuccess) {
++        (void)cudaGetLastError();
++        return false;
++    }
++    if (device < 0 || device >= k_max_cached_devices) return false;
++    static std::array<std::atomic<int8_t>, k_max_cached_devices> cache{};
++    const int8_t cached = cache[static_cast<std::size_t>(device)].load(std::memory_order_acquire);
++    if (cached != 0) return cached == 2;
++    int integrated = 0;
++    if (cudaDeviceGetAttribute(&integrated, cudaDevAttrIntegrated, device) != cudaSuccess) {
++        (void)cudaGetLastError();
++        return false;
++    }
++    cache[static_cast<std::size_t>(device)].store(integrated != 0 ? int8_t{2} : int8_t{1},
++                                                  std::memory_order_release);
++    return integrated != 0;
++}
++
+ std::optional<PinnedHost> try_pin(std::size_t bytes, std::size_t headroom_bytes,
+                                   std::string* error_out, const char* perf_key) {
+     if (error_out) error_out->clear();
+diff --git a/src/core/memory.h b/src/core/memory.h
+index f07a97d..dbdecb8 100644
+--- a/src/core/memory.h
++++ b/src/core/memory.h
+@@ -193,6 +193,8 @@ PinCheckResult check_pin_headroom_with_trim(std::size_t span_bytes, std::size_t
+ 
+ }  // namespace detail
+ 
++bool is_integrated(int device = -1) noexcept;
++
+ std::optional<PinnedHost> try_pin(std::size_t bytes,
+                                   std::size_t headroom_bytes = k_default_pin_headroom_bytes,
+                                   std::string* error_out = nullptr,
+diff --git a/src/core/os/direct_io.cpp b/src/core/os/direct_io.cpp
+index faa69f4..e35cb96 100644
+--- a/src/core/os/direct_io.cpp
++++ b/src/core/os/direct_io.cpp
+@@ -28,6 +28,7 @@
+ #include <unistd.h>
+ #if defined(__linux__) && defined(O_DIRECT)
+ #include <linux/io_uring.h>
++#include <linux/version.h>
+ #include <sys/syscall.h>
+ #endif
+ #endif
+@@ -229,7 +230,11 @@ struct DirectUring {
+             const uint32_t idx = tail & sq_mask;
+             struct io_uring_sqe& sqe = sqes[idx];
+             std::memset(&sqe, 0, sizeof(sqe));
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0)
+             sqe.opcode = IORING_OP_READ;
++#else
++            sqe.opcode = 22;
++#endif
+             sqe.fd = fd;
+             sqe.off = static_cast<uint64_t>(batch[i].aligned_offset_bytes);
+             sqe.addr = static_cast<uint64_t>(reinterpret_cast<std::uintptr_t>(batch[i].aligned_dst));
+diff --git a/src/core/perf.cpp b/src/core/perf.cpp
+index a9181c7..2901e9a 100644
+--- a/src/core/perf.cpp
++++ b/src/core/perf.cpp
+@@ -5,7 +5,7 @@
+ #include <algorithm>
+ #include <atomic>
+ #include <cstdio>
+-#include <format>
++#include <spdlog/fmt/fmt.h>
+ #include <mutex>
+ #include <string>
+ #include <vector>
+@@ -39,10 +39,10 @@ std::string format_scoped_graph(bool seen, int replays, bool is_off,
+     if (!seen) return fallback ? fallback->format() : std::string("N/A");
+     const std::string& r = reason.empty() ? std::string("unknown") : reason;
+     if (replays > 0) {
+-        if (is_off) return std::format("ON(replays={},partial={})", replays, r);
+-        return std::format("ON(replays={})", replays);
++        if (is_off) return fmt::format("ON(replays={},partial={})", replays, r);
++        return fmt::format("ON(replays={})", replays);
+     }
+-    if (is_off) return std::format("OFF({})", r);
++    if (is_off) return fmt::format("OFF({})", r);
+     return "ON";
+ }
+ 
+@@ -110,7 +110,7 @@ std::string format_summary_line(const Summary& s, std::string_view decode_str,
+     const double total_s = s.prefill_s + s.decode_s;
+     const int safe_prompt = std::max(0, s.prompt_tokens);
+     const int safe_reused = std::clamp(s.reused_tokens, 0, safe_prompt);
+-    std::string line = std::format(
++    std::string line = fmt::format(
+         "[seppia:perf] decode_graph={} spec_graph={} mega_graph={} wide_suffix={} batch_tree={} "
+         "l2_hints={} prefill_gemm_pin={} sliding_l2_split={} moe_mma={} kv_format={} reuse={} "
+         "reused={} prefilled={} generated={} accept={:.2f}/rnd prefill={:.3f}s decode={:.3f}s "
+@@ -120,7 +120,7 @@ std::string format_summary_line(const Summary& s, std::string_view decode_str,
+         safe_reused, safe_prompt - safe_reused, s.generated_tokens, accept, s.prefill_s,
+         s.decode_s, s.ttft_s, total_s);
+     if (s.vram_total_bytes > 0) {
+-        line += std::format(" vram={:.2f}/{:.2f}GiB",
++        line += fmt::format(" vram={:.2f}/{:.2f}GiB",
+                             static_cast<double>(s.vram_used_bytes) / k_gib_bytes,
+                             static_cast<double>(s.vram_total_bytes) / k_gib_bytes);
+     }
+@@ -234,7 +234,7 @@ void Gate::hit(bool active, std::string_view off_reason, bool is_warn) {
+ std::string Gate::format() const {
+     if (!seen.load(std::memory_order_acquire)) return "N/A";
+     if (!off.load(std::memory_order_acquire)) return "ON";
+-    return std::format("OFF({})", reason_str());
++    return fmt::format("OFF({})", reason_str());
+ }
+ 
+ void GraphStats::record_capture() noexcept {
+@@ -293,10 +293,10 @@ std::string GraphStats::format() const {
+     const int reps = replays.load(std::memory_order_relaxed);
+     const bool is_off = off.load(std::memory_order_acquire);
+     if (reps > 0) {
+-        if (is_off) return std::format("ON(replays={},partial={})", reps, reason_str());
+-        return std::format("ON(replays={})", reps);
++        if (is_off) return fmt::format("ON(replays={},partial={})", reps, reason_str());
++        return fmt::format("ON(replays={})", reps);
+     }
+-    if (is_off) return std::format("OFF({})", reason_str());
++    if (is_off) return fmt::format("OFF({})", reason_str());
+     return "ON";
+ }
+ 
+@@ -491,7 +491,7 @@ std::string State::format_warnings() const {
+     };
+     for (const auto& [name, g] : gates) {
+         if (g->warn_off.load(std::memory_order_acquire)) {
+-            add_warn(std::format("{}=OFF({})", name, g->reason_str()));
++            add_warn(fmt::format("{}=OFF({})", name, g->reason_str()));
+         }
+     }
+     {
+@@ -505,7 +505,7 @@ std::string State::format_warnings() const {
+                   [](const auto* a, const auto* b) { return a->first < b->first; });
+         for (const auto* kv : entries) {
+             const NoteEntry& info = kv->second;
+-            add_warn(std::format("{}(x{}: {})", kv->first, info.count,
++            add_warn(fmt::format("{}(x{}: {})", kv->first, info.count,
+                                  info.reason.empty() ? std::string_view("fallback")
+                                                      : std::string_view(info.reason)));
+         }
+@@ -546,12 +546,12 @@ std::string format_warnings(const RequestScope& scope) {
+         warns += item;
+     };
+     if (scope.decode_warn_off) {
+-        add_warn(std::format("decode_graph=OFF({})",
++        add_warn(fmt::format("decode_graph=OFF({})",
+                              scope.decode_off_reason.empty() ? std::string("unknown")
+                                                              : scope.decode_off_reason));
+     }
+     if (scope.spec_warn_off) {
+-        add_warn(std::format("spec_graph=OFF({})",
++        add_warn(fmt::format("spec_graph=OFF({})",
+                              scope.spec_off_reason.empty() ? std::string("unknown")
+                                                            : scope.spec_off_reason));
+     }
+@@ -562,7 +562,7 @@ std::string format_warnings(const RequestScope& scope) {
+     };
+     for (const auto& [name, sg] : scoped_graphs) {
+         if (sg->warn_off) {
+-            add_warn(std::format("{}=OFF({})", name,
++            add_warn(fmt::format("{}=OFF({})", name,
+                                  sg->off_reason.empty() ? std::string("unknown") : sg->off_reason));
+         }
+     }
+@@ -575,7 +575,7 @@ std::string format_warnings(const RequestScope& scope) {
+         };
+         for (const auto& [name, g] : gates) {
+             if (g->warn_off.load(std::memory_order_acquire)) {
+-                add_warn(std::format("{}=OFF({})", name, g->reason_str()));
++                add_warn(fmt::format("{}=OFF({})", name, g->reason_str()));
+             }
+         }
+     }
+@@ -591,20 +591,20 @@ std::string format_warnings(const RequestScope& scope) {
+                   [](const auto* a, const auto* b) { return a->first < b->first; });
+         for (const auto* kv : entries) {
+             const NoteEntry& info = kv->second;
+-            add_warn(std::format("{}(x{}: {})", kv->first, info.count,
++            add_warn(fmt::format("{}(x{}: {})", kv->first, info.count,
+                                  info.reason.empty() ? std::string_view("fallback")
+                                                      : std::string_view(info.reason)));
+         }
+     }
+     for (int i = 0; i < scope.note_count; ++i) {
+         const NoteEntry& e = scope.notes[static_cast<std::size_t>(i)];
+-        add_warn(std::format("{}(x{}: {})", e.tag, e.count,
++        add_warn(fmt::format("{}(x{}: {})", e.tag, e.count,
+                              e.reason.empty() ? std::string_view("fallback")
+                                               : std::string_view(e.reason)));
+     }
+     const int total_dropped = scope.dropped_notes + scope.dropped_counted_notes;
+     if (total_dropped > 0) {
+-        add_warn(std::format("notes_dropped(x{})", total_dropped));
++        add_warn(fmt::format("notes_dropped(x{})", total_dropped));
+     }
+     return warns;
+ }
+diff --git a/src/engine/kv_pool.cpp b/src/engine/kv_pool.cpp
+index 78382bd..1a0acd7 100644
+--- a/src/engine/kv_pool.cpp
++++ b/src/engine/kv_pool.cpp
+@@ -6,6 +6,7 @@
+ #include <array>
+ #include <cstring>
+ #include <limits>
++#include <ranges>
+ #include <stdexcept>
+ #include <string>
+ 
+@@ -20,14 +21,17 @@ void require_arg(bool cond, const char* msg) {
+     if (!cond) throw std::invalid_argument(msg);
+ }
+ 
++bool image_overlaps(const tier::ImageDigest& img, int start_token, int64_t end_token) noexcept {
++    return img.token_count > 0 && img.start_token < end_token &&
++           static_cast<int64_t>(img.start_token) + img.token_count > start_token;
++}
++
+ bool any_image_overlaps_range(int start_token, int token_count,
+                               std::span<const tier::ImageDigest> images) noexcept {
+     if (images.empty() || token_count <= 0) return false;
+     const int64_t range_end = static_cast<int64_t>(start_token) + token_count;
+     for (const tier::ImageDigest& img : images) {
+-        if (img.token_count <= 0) continue;
+-        const int64_t img_end = static_cast<int64_t>(img.start_token) + img.token_count;
+-        if (img.start_token < range_end && img_end > start_token) return true;
++        if (image_overlaps(img, start_token, range_end)) return true;
+     }
+     return false;
+ }
+@@ -77,6 +81,9 @@ KvPool::KvPool(const KvPoolConfig& config) : cfg_(config) {
+     tier_nodes_.emplace_back();
+ 
+     checkpoint_owner_node_.assign(static_cast<std::size_t>(cfg_.checkpoint_slots), k_invalid_node);
++    if (kv::is_sealed(cfg_.kv_format) && cfg_.branch_mode == models::BranchMode::checkpointed) {
++        sealed_checkpoints_.resize(static_cast<std::size_t>(cfg_.checkpoint_slots));
++    }
+     free_checkpoint_slots_.reserve(static_cast<std::size_t>(cfg_.checkpoint_slots));
+     for (int32_t c = cfg_.checkpoint_slots - 1; c >= 0; --c) free_checkpoint_slots_.push_back(c);
+ }
+@@ -343,6 +350,7 @@ void KvPool::evict_leaf_node_locked(int32_t node_id) {
+     const int32_t parent_id = node.parent;
+     unlink_child_locked(parent_id, node_id);
+     release_checkpoint_locked(node);
++    release_sealed_checkpoints_locked(node_id);
+     for (int32_t pid : node.pages) {
+         pages_[static_cast<std::size_t>(pid)].radix_node = k_invalid_node;
+         --cached_unpinned_page_count_;
+@@ -359,6 +367,7 @@ void KvPool::trim_leaf_tail_locked(int32_t node_id, int32_t trim_pages) {
+     require_logic(trim_pages > 0 && trim_pages < cur_pages, "KvPool: invalid trim_pages");
+     const int32_t keep_pages = cur_pages - trim_pages;
+     release_checkpoint_locked(node);
++    release_sealed_checkpoints_locked(node_id);
+     node.tier_store_id = 0;
+ 
+     for (int32_t i = keep_pages; i < cur_pages; ++i) {
+@@ -444,6 +453,22 @@ KvMatchResult KvPool::match_prefix(std::span<const int32_t> prompt,
+     int32_t best_pages = 0;
+     int32_t best_ckpt_slot = -1;
+     uint64_t best_tier_id = 0;
++    int32_t best_shared_pages = 0;
++    const auto consider_sealed_checkpoint = [&](int32_t node_id) {
++        const int32_t offset = matched_pages * cfg_.page_tokens;
++        const int32_t id = match_sealed_checkpoint_locked(
++            node_id, offset, max_match_tokens, prompt, images, eff_tenant);
++        if (id < 0) return;
++        const int32_t tail_pages = static_cast<int32_t>(
++            sealed_checkpoints_[static_cast<std::size_t>(id)].tail_tokens.size()) / cfg_.page_tokens;
++        const int32_t full_pages = matched_pages + tail_pages;
++        if (full_pages < best_pages || (full_pages == best_pages && best_ckpt_slot >= 0)) return;
++        best_pages = full_pages;
++        best_shared_pages = matched_pages;
++        best_ckpt_slot = id;
++        best_tier_id = 0;
++    };
++    if (!sealed_checkpoints_.empty()) consider_sealed_checkpoint(0);
+ 
+     while (matched_pages < max_match_pages) {
+         const int32_t tok_off = matched_pages * cfg_.page_tokens;
+@@ -466,31 +491,24 @@ KvMatchResult KvPool::match_prefix(std::span<const int32_t> prompt,
+             const int32_t aligned = align_down_pages(matched_pages);
+             if (aligned > best_pages) {
+                 best_pages = aligned;
++                best_shared_pages = aligned;
+                 best_ckpt_slot = -1;
+                 best_tier_id = (full_edge && aligned == matched_pages) ? child.tier_store_id : 0;
+             }
+         } else if (full_edge &&
+                    ((matched_pages * cfg_.page_tokens) % cfg_.min_prefix_align_tokens) == 0 &&
+-                   (child.checkpoint_slot >= 0 || child.tier_store_id != 0)) {
++                   (child.checkpoint_slot >= 0 || child.tier_store_id != 0) &&
++                   matched_pages > best_pages) {
+             best_pages = matched_pages;
++            best_shared_pages = matched_pages;
+             best_ckpt_slot = child.checkpoint_slot;
+             best_tier_id = child.tier_store_id;
+         }
+         if (!full_edge) break;
++        if (!sealed_checkpoints_.empty()) consider_sealed_checkpoint(child_id);
+         cur = child_id;
+         cur_hash = child.page_chain_hashes.back();
+     }
+-    if (best_pages <= 0) {
+-        const auto [tier_pages, tier_id] =
+-            match_tier_prefix_locked(prompt, images, eff_tenant, max_match_pages);
+-        if (tier_id != 0 && tier_pages > 0) {
+-            const int reused_tokens = tier_pages * cfg_.page_tokens;
+-            prefix_hit_tokens_ += static_cast<uint64_t>(reused_tokens);
+-            return KvMatchResult{reused_tokens, -1, tier_id, {}};
+-        }
+-        return {};
+-    }
+-
+     const auto [tier_pages, tier_id] =
+         match_tier_prefix_locked(prompt, images, eff_tenant, max_match_pages);
+     if (tier_id != 0 && tier_pages > best_pages) {
+@@ -499,6 +517,7 @@ KvMatchResult KvPool::match_prefix(std::span<const int32_t> prompt,
+         return KvMatchResult{reused_tokens, -1, tier_id, {}};
+     }
+ 
++    if (best_pages <= 0) return {};
+     const int reused_tokens = best_pages * cfg_.page_tokens;
+     prefix_hit_tokens_ += static_cast<uint64_t>(reused_tokens);
+     if (cfg_.branch_mode == models::BranchMode::checkpointed && best_ckpt_slot < 0 &&
+@@ -506,11 +525,14 @@ KvMatchResult KvPool::match_prefix(std::span<const int32_t> prompt,
+         return KvMatchResult{reused_tokens, -1, best_tier_id, {}};
+     }
+     const uint64_t tick = ++lru_clock_;
+-    for (std::size_t i = 0; i < path_nodes.size(); ++i) {
++    if (best_ckpt_slot >= 0 && !sealed_checkpoints_.empty()) {
++        sealed_checkpoints_[static_cast<std::size_t>(best_ckpt_slot)].last_used_tick = tick;
++    }
++    for (std::size_t i = 0; best_shared_pages > 0 && i < path_nodes.size(); ++i) {
+         nodes_[static_cast<std::size_t>(path_nodes[i])].last_used_tick = tick;
+-        if (path_node_end_pages[i] >= best_pages) break;
++        if (path_node_end_pages[i] >= best_shared_pages) break;
+     }
+-    path_pages.resize(static_cast<std::size_t>(best_pages));
++    path_pages.resize(static_cast<std::size_t>(best_shared_pages));
+     return KvMatchResult{reused_tokens, best_ckpt_slot, best_tier_id, std::move(path_pages)};
+ }
+ 
+@@ -657,6 +679,11 @@ KvCowResult KvPool::cow_page(int32_t slot_id, int32_t logical_page_idx) {
+     return KvCowResult{old_pid, new_pid, true, true};
+ }
+ 
++int32_t KvPool::sealable_pages(int32_t tokens) const noexcept {
++    const int32_t tail_tokens = kv::is_sealed(cfg_.kv_format) ? kv::k_seal_eff_tail_tokens : 0;
++    return std::max(0, tokens - tail_tokens) / cfg_.page_tokens;
++}
++
+ KvSealResult KvPool::seal_pages(int32_t slot_id, std::span<const int32_t> all_tokens,
+                                 std::span<const tier::ImageDigest> images, bool force_seal_tail) {
+     std::lock_guard lock(mu_);
+@@ -664,12 +691,10 @@ KvSealResult KvPool::seal_pages(int32_t slot_id, std::span<const int32_t> all_to
+     if (cfg_.isolation == tier::CacheIsolation::off) return {};
+ 
+     ActiveSlot& slot = slots_[static_cast<std::size_t>(slot_id)];
+-    int32_t sealable_tokens = static_cast<int32_t>(all_tokens.size());
+-    if (kv::is_sealed(cfg_.kv_format) && !force_seal_tail) {
+-        sealable_tokens = std::max(0, sealable_tokens - kv::k_seal_eff_tail_tokens);
+-    }
+-    const int32_t full_pages =
+-        std::min(sealable_tokens / cfg_.page_tokens, static_cast<int32_t>(slot.pages.size()));
++    const auto tokens = static_cast<int32_t>(all_tokens.size());
++    const int32_t eligible_pages =
++        force_seal_tail ? tokens / cfg_.page_tokens : sealable_pages(tokens);
++    const int32_t full_pages = std::min(eligible_pages, static_cast<int32_t>(slot.pages.size()));
+     if (full_pages <= slot.sealed_pages) return {};
+ 
+     const uint64_t eff_tenant = slot.tenant_ns;
+@@ -815,6 +840,9 @@ KvCheckpointResult KvPool::attach_checkpoint(int32_t slot_id,
+     check_slot_active_locked(slot_id, "attach_checkpoint");
+     if (cfg_.isolation == tier::CacheIsolation::off || cfg_.checkpoint_slots == 0) return {};
+     const ActiveSlot& slot = slots_[static_cast<std::size_t>(slot_id)];
++    if (!sealed_checkpoints_.empty()) {
++        return attach_sealed_checkpoint_locked(slot, prefix_tokens, images, is_intermediate);
++    }
+     const int32_t target_id =
+         find_or_split_node_at_prefix_locked(prefix_tokens, images, slot.tenant_ns);
+     if (target_id <= 0) return {};
+@@ -882,6 +910,105 @@ KvCheckpointResult KvPool::attach_checkpoint(int32_t slot_id,
+     return res;
+ }
+ 
++void KvPool::release_sealed_checkpoint_locked(int32_t checkpoint_slot) noexcept {
++    const auto index = static_cast<std::size_t>(checkpoint_slot);
++    sealed_checkpoints_[index] = {};
++    checkpoint_owner_node_[index] = k_invalid_node;
++    free_checkpoint_slots_.push_back(checkpoint_slot);
++}
++
++void KvPool::release_sealed_checkpoints_locked(int32_t node_id) noexcept {
++    for (std::size_t i = 0; i < sealed_checkpoints_.size(); ++i) {
++        if (checkpoint_owner_node_[i] == node_id) {
++            release_sealed_checkpoint_locked(static_cast<int32_t>(i));
++        }
++    }
++}
++
++void KvPool::discard_sealed_checkpoint(int32_t checkpoint_slot) {
++    std::lock_guard lock(mu_);
++    const auto index = static_cast<std::size_t>(checkpoint_slot);
++    if (index < sealed_checkpoints_.size() && checkpoint_owner_node_[index] != k_invalid_node) {
++        release_sealed_checkpoint_locked(checkpoint_slot);
++    }
++}
++
++int32_t KvPool::match_sealed_checkpoint_locked(
++    int32_t node_id, int offset_tokens, int max_tokens, std::span<const int32_t> tokens,
++    std::span<const tier::ImageDigest> images, uint64_t tenant_ns) const noexcept {
++    int32_t best = -1;
++    int best_end = offset_tokens;
++    for (std::size_t i = 0; i < sealed_checkpoints_.size(); ++i) {
++        if (checkpoint_owner_node_[i] != node_id) continue;
++        const SealedCheckpoint& ck = sealed_checkpoints_[i];
++        const int end = offset_tokens + static_cast<int>(ck.tail_tokens.size());
++        if (ck.tenant_ns != tenant_ns || end <= best_end || end > max_tokens ||
++            !std::equal(ck.tail_tokens.begin(), ck.tail_tokens.end(), tokens.begin() + offset_tokens)) {
++            continue;
++        }
++
++        auto overlapping = images | std::views::filter([&](const tier::ImageDigest& img) {
++            return image_overlaps(img, offset_tokens, end);
++        });
++        if (!std::ranges::equal(overlapping, ck.tail_images)) continue;
++
++        best = static_cast<int32_t>(i);
++        best_end = end;
++    }
++    return best;
++}
++
++KvCheckpointResult KvPool::attach_sealed_checkpoint_locked(
++    const ActiveSlot& slot, std::span<const int32_t> prefix_tokens,
++    std::span<const tier::ImageDigest> images, bool is_intermediate) {
++    const auto tokens = static_cast<int32_t>(prefix_tokens.size());
++    if (tokens <= 0 || tokens % cfg_.min_prefix_align_tokens != 0 ||
++        tokens / cfg_.page_tokens > static_cast<int32_t>(slot.pages.size())) {
++        return {};
++    }
++    const int32_t shared_pages = sealable_pages(tokens);
++    if (shared_pages > slot.sealed_pages) return {};
++    const int32_t offset = shared_pages * cfg_.page_tokens;
++    const int32_t node_id = shared_pages == 0
++                                ? 0
++                                : find_or_split_node_at_prefix_locked(
++                                      prefix_tokens.first(static_cast<std::size_t>(offset)),
++                                      images, slot.tenant_ns);
++    if (node_id == k_invalid_node) return {};
++
++    const int32_t existing =
++        match_sealed_checkpoint_locked(node_id, offset, tokens, prefix_tokens, images, slot.tenant_ns);
++    const uint64_t tick = ++lru_clock_;
++    if (existing >= 0) {
++        SealedCheckpoint& ck = sealed_checkpoints_[static_cast<std::size_t>(existing)];
++        if (ck.tail_tokens.size() == static_cast<std::size_t>(tokens - offset)) {
++            ck.last_used_tick = tick;
++            ck.is_intermediate = ck.is_intermediate && is_intermediate;
++            return KvCheckpointResult{existing, false, std::nullopt, shared_pages};
++        }
++    }
++
++    SealedCheckpoint saved{slot.tenant_ns, tick, is_intermediate, {}, {}};
++    saved.tail_tokens.assign(prefix_tokens.begin() + offset, prefix_tokens.end());
++    for (const tier::ImageDigest& img : images) {
++        if (image_overlaps(img, offset, tokens)) saved.tail_images.push_back(img);
++    }
++    if (free_checkpoint_slots_.empty()) {
++        const auto victim = std::min_element(sealed_checkpoints_.begin(), sealed_checkpoints_.end(),
++            [](const SealedCheckpoint& a, const SealedCheckpoint& b) {
++                if (a.is_intermediate != b.is_intermediate) return a.is_intermediate;
++                return a.last_used_tick < b.last_used_tick;
++            });
++        release_sealed_checkpoint_locked(static_cast<int32_t>(victim - sealed_checkpoints_.begin()));
++    }
++    const int32_t ckpt_id = free_checkpoint_slots_.back();
++    free_checkpoint_slots_.pop_back();
++    checkpoint_owner_node_[static_cast<std::size_t>(ckpt_id)] = node_id;
++    sealed_checkpoints_[static_cast<std::size_t>(ckpt_id)] = std::move(saved);
++    nodes_[static_cast<std::size_t>(node_id)].last_used_tick = tick;
++    return KvCheckpointResult{ckpt_id, true, std::nullopt, shared_pages};
++}
++
+ void KvPool::release_slot_locked(int32_t slot_id) {
+     check_slot_active_locked(slot_id, "release_slot");
+     ActiveSlot& slot = slots_[static_cast<std::size_t>(slot_id)];
+diff --git a/src/engine/kv_pool.h b/src/engine/kv_pool.h
+index a3e29fc..5206bfe 100644
+--- a/src/engine/kv_pool.h
++++ b/src/engine/kv_pool.h
+@@ -36,6 +36,12 @@ struct KvMatchResult {
+     int32_t checkpoint_slot = -1;
+     uint64_t tier_store_id = 0;
+     std::vector<int32_t> page_ids;
++
++    bool is_l1_hit() const noexcept { return checkpoint_slot >= 0 || !page_ids.empty(); }
++    int private_prefix_pages(int page_tokens) const noexcept {
++        return checkpoint_slot < 0 ? 0
++                                   : reused_tokens / page_tokens - static_cast<int>(page_ids.size());
++    }
+ };
+ 
+ struct KvStepReserveRequest {
+@@ -83,6 +89,7 @@ struct KvCheckpointResult {
+     int32_t checkpoint_slot = -1;
+     bool is_newly_attached = false;
+     std::optional<KvEvictedCheckpoint> evicted;
++    int shared_pages = 0;
+ };
+ 
+ struct KvPreemptedSlot {
+@@ -180,6 +187,8 @@ class KvPool {
+     std::vector<KvCachedBranch> recent_unparked_branches(int min_tokens,
+                                                          std::size_t max_branches = 8) const;
+ 
++    void discard_sealed_checkpoint(int32_t checkpoint_slot);
++
+     std::optional<KvPreemptedSlot> preempt_slot(int32_t slot_id);
+     void release_slot(int32_t slot_id);
+ 
+@@ -228,6 +237,14 @@ class KvPool {
+         std::unordered_map<uint64_t, int32_t> children;
+     };
+ 
++    struct SealedCheckpoint {
++        uint64_t tenant_ns = 0;
++        uint64_t last_used_tick = 0;
++        bool is_intermediate = false;
++        std::vector<int32_t> tail_tokens;
++        std::vector<tier::ImageDigest> tail_images;
++    };
++
+     struct TierNode {
+         int32_t parent = k_invalid_node;
+         uint64_t tenant_ns = 0;
+@@ -273,6 +290,16 @@ class KvPool {
+                                     std::span<const int32_t> tokens,
+                                     std::span<const tier::ImageDigest> images) const noexcept;
+     void release_checkpoint_locked(RadixNode& node) noexcept;
++    void release_sealed_checkpoint_locked(int32_t checkpoint_slot) noexcept;
++    void release_sealed_checkpoints_locked(int32_t node_id) noexcept;
++    int32_t match_sealed_checkpoint_locked(int32_t node_id, int offset_tokens,
++                                           int max_tokens, std::span<const int32_t> tokens,
++                                           std::span<const tier::ImageDigest> images,
++                                           uint64_t tenant_ns) const noexcept;
++    KvCheckpointResult attach_sealed_checkpoint_locked(
++        const ActiveSlot& slot, std::span<const int32_t> prefix_tokens,
++        std::span<const tier::ImageDigest> images, bool is_intermediate);
++    int32_t sealable_pages(int32_t tokens) const noexcept;
+     int32_t split_node_locked(int32_t node_id, int32_t split_pages);
+     void schedule_evict_if_eligible_locked(int32_t node_id);
+     void pin_page_locked(int32_t page_id);
+@@ -323,6 +350,7 @@ class KvPool {
+     std::priority_queue<EvictEntry, std::vector<EvictEntry>, std::greater<EvictEntry>> evict_heap_;
+     std::vector<int32_t> free_checkpoint_slots_;
+     std::vector<int32_t> checkpoint_owner_node_;
++    std::vector<SealedCheckpoint> sealed_checkpoints_;
+     std::vector<TierNode> tier_nodes_;
+ };
+ 
+diff --git a/src/engine/kv_pool_vmm.cpp b/src/engine/kv_pool_vmm.cpp
+index 3c20ffa..a7c523a 100644
+--- a/src/engine/kv_pool_vmm.cpp
++++ b/src/engine/kv_pool_vmm.cpp
+@@ -47,6 +47,7 @@ int KvPool::highest_live_page_id() const {
+ int KvPool::evict_cached_above(int page_limit) {
+     std::lock_guard lock(mu_);
+     int evicted_pages = 0;
++    if (page_limit <= 0) release_sealed_checkpoints_locked(0);
+     const auto node_has_high = [&](int32_t nid) noexcept {
+         for (int32_t pid : nodes_[static_cast<std::size_t>(nid)].pages) {
+             if (pid >= page_limit) return true;
+@@ -187,6 +188,15 @@ void KvPool::verify_nodes_locked() const {
+                           "KvPool::verify_invariants: checkpoint owner mismatch");
+         }
+     }
++    for (std::size_t i = 0; i < sealed_checkpoints_.size(); ++i) {
++        const int32_t owner = checkpoint_owner_node_[i];
++        if (owner == k_invalid_node) continue;
++        require_logic(owner >= 0 && owner < static_cast<int32_t>(nodes_.size()) &&
++                          nodes_[static_cast<std::size_t>(owner)].is_alive &&
++                          !sealed_checkpoints_[i].tail_tokens.empty(),
++                      "KvPool::verify_invariants: sealed checkpoint owner mismatch");
++        ++counted_ckpts;
++    }
+     require_logic(counted_nodes == alive_radix_nodes_,
+                   "KvPool::verify_invariants: alive_radix_nodes_ mismatch");
+     require_logic(counted_ckpts + static_cast<int>(free_checkpoint_slots_.size()) ==
+diff --git a/src/engine/live.cpp b/src/engine/live.cpp
+index 535c241..e572a89 100644
+--- a/src/engine/live.cpp
++++ b/src/engine/live.cpp
+@@ -1,5 +1,6 @@
+ #include "engine/live.h"
+ 
++#include "core/check.h"
+ #include "core/cuda_check.h"
+ #include "core/heap.h"
+ #include "core/log.h"
+@@ -298,6 +299,7 @@ class LiveEngine final : public Engine {
+             .host_ram_available_bytes = os::ram_available_bytes(),
+             .kv_grow = cfg.kv_grow,
+             .use_multi_slot_spec = resolved.options.use_multi_slot_spec,
++            .cache_is_enabled = resolved.options.cache_isolation != tier::CacheIsolation::off,
+         };
+         const std::size_t finalize_reserve = runtime_->finalize_reserve_bytes();
+         const plan::PoolPlanResult plan_res =
+@@ -408,6 +410,36 @@ class LiveEngine final : public Engine {
+             }
+             return {f, t};
+         };
++        const std::size_t checkpoint_tail_bytes =
++            plan::sealed_checkpoint_tail_bytes(bspec, runtime_->kv_format());
++        if (checkpoint_tail_bytes > 0 && bspec.checkpoint_slots > 0 &&
++            loop_cfg.cache_isolation != tier::CacheIsolation::off) {
++            checkpoint_tail_capacity_ =
++                checkpoint_tail_bytes * static_cast<std::size_t>(bspec.checkpoint_slots);
++            checkpoint_tails_ = cuda::DeviceBuffer(checkpoint_tail_capacity_);
++            const auto tail_data = [this, checkpoint_tail_bytes](int32_t slot) {
++                return static_cast<std::byte*>(checkpoint_tails_.data()) +
++                       static_cast<std::size_t>(slot) * checkpoint_tail_bytes;
++            };
++            const auto packed_tail_bytes = [page_bytes = bspec.kv_page_bytes, checkpoint_tail_bytes](
++                                                std::span<const int32_t> pages) {
++                const std::size_t bytes = page_bytes * pages.size();
++                SEPPIA_CHECK(bytes > 0 && bytes <= checkpoint_tail_bytes,
++                             "engine: invalid sealed checkpoint tail size");
++                return bytes;
++            };
++            host_ops.save_checkpoint_tail =
++                [this, tail_data, packed_tail_bytes](int32_t slot, std::span<const int32_t> pages) {
++                    const std::size_t bytes = packed_tail_bytes(pages);
++                    const std::size_t saved =
++                        runtime_->pack_pages(pages, std::nullopt, tail_data(slot), bytes);
++                    SEPPIA_CHECK(saved == bytes, "engine: incomplete sealed checkpoint tail");
++                };
++            host_ops.restore_checkpoint_tail =
++                [this, tail_data, packed_tail_bytes](int32_t slot, std::span<const int32_t> pages) {
++                    runtime_->unpack_pages(pages, std::nullopt, tail_data(slot), packed_tail_bytes(pages));
++                };
++        }
+         aux_park_stream_ = cuda::OwnedStream::create(true);
+         park_handoff_ev_ = cuda::Event::create(cudaEventDisableTiming);
+ 
+@@ -661,6 +693,7 @@ class LiveEngine final : public Engine {
+                                "drafter does not support VMM RAM parking");
+             return false;
+         }
++        checkpoint_tails_.reset();
+         {
+             std::lock_guard lock(stats_mu_);
+             parked_ = true;
+@@ -675,11 +708,20 @@ class LiveEngine final : public Engine {
+             if (!parked_) return true;
+         }
+         CUDA_CHECK(cudaSetDevice(device_index_));
++        cuda::DeviceBuffer checkpoint_tails;
++        if (checkpoint_tail_capacity_ > 0) {
++            try {
++                checkpoint_tails = cuda::DeviceBuffer(checkpoint_tail_capacity_);
++            } catch (const std::exception&) {
++                return false;
++            }
++        }
+         if (!runtime_ || !runtime_->wake_from_ram()) return false;
+         if (drafter_ && !drafter_->wake_from_ram()) {
+             (void)runtime_->sleep_to_ram(0);
+             return false;
+         }
++        checkpoint_tails_ = std::move(checkpoint_tails);
+         {
+             std::lock_guard lock(stats_mu_);
+             parked_ = false;
+@@ -895,6 +937,8 @@ class LiveEngine final : public Engine {
+     std::unique_ptr<tier::Store> store_;
+     cuda::OwnedStream aux_park_stream_;
+     cuda::Event park_handoff_ev_;
++    cuda::DeviceBuffer checkpoint_tails_;
++    std::size_t checkpoint_tail_capacity_ = 0;
+     cuda::DeviceBuffer park_bounce_;
+     cuda::PinnedHost park_pinned_stage_;
+     bool park_pinned_stage_failed_ = false;
+diff --git a/src/engine/loop.cpp b/src/engine/loop.cpp
+index 7ed2cb2..0a929d0 100644
+--- a/src/engine/loop.cpp
++++ b/src/engine/loop.cpp
+@@ -23,7 +23,7 @@ int image_tokens_for(const PromptImage& img, int tile_px) noexcept {
+ }
+ 
+ KvPoolConfig make_pool_config(const models::BatchSpec& spec, kv::Format kv_fmt,
+-                              tier::CacheIsolation isolation) noexcept {
++                              tier::CacheIsolation isolation, bool has_checkpoint_tail) noexcept {
+     KvPoolConfig cfg{};
+     cfg.page_tokens = spec.page_tokens > 0 ? spec.page_tokens : 16;
+     cfg.min_prefix_align_tokens =
+@@ -32,7 +32,9 @@ KvPoolConfig make_pool_config(const models::BatchSpec& spec, kv::Format kv_fmt,
+     cfg.reserved_max_pages = std::max(1, spec.max_kv_pages);
+     cfg.mapped_pages = std::clamp(spec.mapped_kv_pages, 0, cfg.reserved_max_pages);
+     cfg.grow_step_pages = std::max(1, std::min(512, cfg.reserved_max_pages));
+-    cfg.checkpoint_slots = std::max(0, spec.checkpoint_slots);
++    cfg.checkpoint_slots = kv::is_sealed(kv_fmt) && !has_checkpoint_tail
++                               ? 0
++                               : std::max(0, spec.checkpoint_slots);
+     cfg.branch_mode = spec.branch_mode;
+     cfg.isolation = isolation;
+     cfg.kv_format = kv_fmt;
+@@ -50,7 +52,8 @@ Loop::Loop(models::ModelRuntime& runtime, draft::Drafter* drafter, tier::Store*
+       ops_(std::move(ops)),
+       clock_(std::move(clock)),
+       batch_spec_(runtime.batch_spec()),
+-      kv_pool_(make_pool_config(batch_spec_, runtime.kv_format(), config.cache_isolation)) {
++      kv_pool_(make_pool_config(batch_spec_, runtime.kv_format(), config.cache_isolation,
++                                ops_.save_checkpoint_tail && ops_.restore_checkpoint_tail)) {
+     reload_tier_index();
+     if (store_ != nullptr && ops_.snapshot_pages_to_bytes != nullptr) {
+         bg_park_worker_ = std::thread([this] { bg_park_main(); });
+@@ -192,6 +195,7 @@ void Loop::reset_slot_and_drafter(int32_t slot_id) noexcept {
+     } catch (...) {
+     }
+     if (drafter_ != nullptr) {
++        runtime_.sync_pending_draft_prompt();
+         try {
+             drafter_->reset_slot(slot_id, runtime_.stream());
+         } catch (...) {
+@@ -244,6 +248,38 @@ void Loop::ensure_sealkv_private_page(ActiveReq& ar) {
+     if (cow.is_ok && cow.is_copied) sync_slot_pages(ar.slot_id);
+ }
+ 
++void Loop::restore_checkpoint(int32_t slot_id, const KvMatchResult& match) {
++    const int tail_pages = match.private_prefix_pages(kv_pool_.config().page_tokens);
++    try {
++        if (tail_pages > 0) {
++            const std::vector<int32_t> pages = kv_pool_.slot_pages(slot_id);
++            const auto tail = std::span<const int32_t>(pages).subspan(
++                match.page_ids.size(), static_cast<std::size_t>(tail_pages));
++            ops_.restore_checkpoint_tail(match.checkpoint_slot, tail);
++        }
++        runtime_.copy_slot(models::SlotRef{slot_id, models::SlotKind::active},
++                           models::SlotRef{match.checkpoint_slot, models::SlotKind::checkpoint});
++    } catch (...) {
++        if (tail_pages > 0) kv_pool_.discard_sealed_checkpoint(match.checkpoint_slot);
++        throw;
++    }
++}
++
++bool Loop::restore_drafter_prefix(int32_t slot_id, int32_t checkpoint_slot,
++                                 std::span<const int32_t> prefix) {
++    if (drafter_ == nullptr) return false;
++    runtime_.sync_pending_draft_prompt();
++    const Stream stream = runtime_.stream();
++    drafter_->reset_slot(slot_id, stream);
++    if (prefix.empty()) return false;
++
++    const bool restored = checkpoint_slot >= 0 &&
++        drafter_->restore_slot_checkpoint(checkpoint_slot, slot_id, static_cast<int>(prefix.size()),
++                                          stream);
++    drafter_->observe_slot(slot_id, 0, prefix, nullptr, stream);
++    return restored;
++}
++
+ models::SlotSampling Loop::build_slot_sampling(const ActiveReq& ar, bool has_gumbel) const noexcept {
+     const Sampling& s = ar.req->sampling;
+     models::SlotSampling out{};
+@@ -433,7 +469,7 @@ bool Loop::admit_one(std::shared_ptr<Request> req) {
+ 
+     const int page_tokens = kv_pool_.config().page_tokens;
+     KvMatchResult match = kv_pool_.match_prefix(full_tokens, req->image_digests, req->tenant_ns);
+-    bool radix_tier_hit = match.page_ids.empty() && match.tier_store_id != 0;
++    bool radix_tier_hit = !match.is_l1_hit() && match.tier_store_id != 0;
+ 
+     const uint64_t eff_tenant = tier::effective_tenant_ns(cfg_.cache_isolation, req->tenant_ns);
+     std::optional<tier::PrefixMatch> tier_hit;
+@@ -471,9 +507,11 @@ bool Loop::admit_one(std::shared_ptr<Request> req) {
+                           ? (match.checkpoint_slot >= 0 ? ReuseMode::checkpoint : ReuseMode::extend)
+                           : ReuseMode::none;
+     const int target_reused = tier_hit ? tier_hit->matched_tokens : l1_reused;
+-    const int unmatched = static_cast<int>(full_tokens.size()) - target_reused;
++    const int private_prefix_pages = match.private_prefix_pages(page_tokens);
++    const int unmatched = static_cast<int>(full_tokens.size()) - target_reused +
++                          (tier_hit ? 0 : private_prefix_pages * page_tokens);
+     const int initial_extra_pages =
+-        tier_hit ? math::ceil_div(target_reused, page_tokens) : 1;
++        tier_hit ? math::ceil_div(target_reused, page_tokens) : 1 + private_prefix_pages;
+ 
+     KvPoolStats ks = kv_pool_.stats();
+     if (!plan::can_admit(ks, page_tokens, unmatched)) {
+@@ -504,44 +542,58 @@ bool Loop::admit_one(std::shared_ptr<Request> req) {
+ 
+     int start_pos = l1_reused;
+     tier::Location reuse_location = tier::Location::host_ram;
+-    if (tier_hit) {
+-        const std::vector<int32_t> restore_pids = kv_pool_.slot_pages(slot_id);
+-        const bool ok = ops_.restore_pages(
+-            tier_hit->id, restore_pids, models::SlotRef{slot_id, models::SlotKind::active});
+-        if (ok) {
+-            start_pos = tier_hit->matched_tokens;
+-            reuse = ReuseMode::parked;
+-            reuse_location = tier_hit->resident;
+-            if (tier_hit->resident == tier::Location::disk &&
+-                store_->kind() == tier::Kind::host_and_disk) {
+-                const std::span<const int32_t> restored_prefix(
+-                    full_tokens.data(), static_cast<std::size_t>(start_pos));
+-                if (const auto promoted = store_->find_prefix(
+-                        restored_prefix, start_pos, eff_tenant, req->image_digests);
+-                    promoted.has_value() && promoted->matched_tokens == start_pos &&
+-                    promoted->resident == tier::Location::host_ram) {
+-                    (void)kv_pool_.attach_tier_entry(restored_prefix, req->image_digests,
+-                                                     req->tenant_ns, promoted->id);
++    bool draft_prefix_restored = false;
++    try {
++        if (tier_hit) {
++            const std::vector<int32_t> restore_pids = kv_pool_.slot_pages(slot_id);
++            const bool ok = ops_.restore_pages(
++                tier_hit->id, restore_pids, models::SlotRef{slot_id, models::SlotKind::active});
++            if (ok) {
++                start_pos = tier_hit->matched_tokens;
++                reuse = ReuseMode::parked;
++                reuse_location = tier_hit->resident;
++                if (tier_hit->resident == tier::Location::disk &&
++                    store_->kind() == tier::Kind::host_and_disk) {
++                    const std::span<const int32_t> restored_prefix(
++                        full_tokens.data(), static_cast<std::size_t>(start_pos));
++                    if (const auto promoted = store_->find_prefix(
++                            restored_prefix, start_pos, eff_tenant, req->image_digests);
++                        promoted.has_value() && promoted->matched_tokens == start_pos &&
++                        promoted->resident == tier::Location::host_ram) {
++                        (void)kv_pool_.attach_tier_entry(restored_prefix, req->image_digests,
++                                                         req->tenant_ns, promoted->id);
++                    }
+                 }
++            } else {
++                kv_pool_.detach_tier_entry(tier_hit->id);
++                kv_pool_.trim_tail_pages(slot_id, 0);
++                std::vector<int32_t> fresh;
++                (void)kv_pool_.reserve_slot_pages(slot_id, 1, fresh);
++                start_pos = 0;
++                reuse = ReuseMode::none;
++                runtime_.reset_slot(slot_id);
+             }
+-        } else {
+-            kv_pool_.detach_tier_entry(tier_hit->id);
+-            kv_pool_.trim_tail_pages(slot_id, 0);
+-            std::vector<int32_t> fresh;
+-            (void)kv_pool_.reserve_slot_pages(slot_id, 1, fresh);
+-            start_pos = 0;
+-            reuse = ReuseMode::none;
++        } else if (match.checkpoint_slot >= 0) {
++            restore_checkpoint(slot_id, match);
++        } else if (start_pos == 0) {
+             runtime_.reset_slot(slot_id);
+         }
+-    } else if (match.checkpoint_slot >= 0) {
+-        runtime_.copy_slot(models::SlotRef{slot_id, models::SlotKind::active},
+-                           models::SlotRef{match.checkpoint_slot, models::SlotKind::checkpoint});
+-    } else if (start_pos == 0) {
+-        runtime_.reset_slot(slot_id);
+-    }
+ 
+-    sync_slot_pages(slot_id);
+-    if (drafter_ != nullptr) drafter_->reset_slot(slot_id, runtime_.stream());
++        sync_slot_pages(slot_id);
++        draft_prefix_restored = restore_drafter_prefix(
++            slot_id, tier_hit ? -1 : match.checkpoint_slot,
++            std::span<const int32_t>(full_tokens).first(static_cast<std::size_t>(start_pos)));
++    } catch (...) {
++        kv_pool_.release_slot(slot_id);
++        reset_slot_and_drafter(slot_id);
++        {
++            std::lock_guard lock(req->done_mu);
++            req->error = std::current_exception();
++            req->done = true;
++        }
++        req->done_cv.notify_all();
++        return true;
++    }
+ 
+     const std::vector<int32_t> pen_hist =
+         plan::resume_penalties(req->prompt_ids, req->committed_gen, req->sampling.repeat_last_n);
+@@ -555,6 +607,8 @@ bool Loop::admit_one(std::shared_ptr<Request> req) {
+     ar->prefill_pos = start_pos;
+     ar->seq_tokens = start_pos;
+     ar->kv_synced_tokens = start_pos;
++    ar->neural_synced_pos = draft_prefix_restored ? start_pos : -1;
++    ar->has_complete_draft_prefix = start_pos == 0 || draft_prefix_restored;
+     ar->is_prefilling = true;
+ 
+     if (!req->billing_frozen) {
+@@ -565,10 +619,6 @@ bool Loop::admit_one(std::shared_ptr<Request> req) {
+     }
+ 
+     if (drafter_ != nullptr && start_pos > 0) {
+-        drafter_->observe_slot(
+-            slot_id, 0,
+-            std::span<const int32_t>(ar->all_tokens.data(), static_cast<std::size_t>(start_pos)),
+-            nullptr, runtime_.stream());
+         ar->suffix_synced_pos = start_pos;
+     }
+ 
+@@ -623,7 +673,7 @@ Loop::SplitPlan Loop::plan_prefill_split(const ActiveReq& active_req,
+     }
+     if (split_to_save == 0 && !active_req.req->prefill_notified &&
+         batch_spec_.branch_mode == models::BranchMode::checkpointed &&
+-        batch_spec_.checkpoint_slots > 0) {
++        kv_pool_.config().checkpoint_slots > 0) {
+         const int aligned_end = (active_req.target_prefill_tokens / page_tokens) * page_tokens;
+         const bool worth_implicit_split =
+             (aligned_end >= min_ckpt_tokens) &&
+@@ -685,7 +735,7 @@ void Loop::finish_prefill_slot(ActiveReq& active_req, const SplitPlan& split,
+         active_req.req->on_prefill_progress(done_prefill, total_to_prefill);
+     }
+ 
+-    if (split.split_to_save > 0 && batch_spec_.checkpoint_slots > 0) {
++    if (split.split_to_save > 0 && kv_pool_.config().checkpoint_slots > 0) {
+         const std::span<const int32_t> split_prefix(
+             active_req.all_tokens.data(), static_cast<std::size_t>(split.split_to_save));
+         const auto ck = kv_pool_.attach_checkpoint(
+@@ -705,8 +755,33 @@ void Loop::finish_prefill_slot(ActiveReq& active_req, const SplitPlan& split,
+             if (!superseded_by_new) park_evicted_checkpoint(*ck.evicted);
+         }
+         if (ck.checkpoint_slot >= 0) {
+-            runtime_.copy_slot(models::SlotRef{ck.checkpoint_slot, models::SlotKind::checkpoint},
+-                               models::SlotRef{active_req.slot_id, models::SlotKind::active});
++            const bool sealed = kv::is_sealed(runtime_.kv_format());
++            if (!sealed || ck.is_newly_attached) {
++                try {
++                    if (sealed) {
++                        const int end_page = split.split_to_save / kv_pool_.config().page_tokens;
++                        const std::vector<int32_t> pages = kv_pool_.slot_pages(active_req.slot_id);
++                        const auto tail = std::span<const int32_t>(pages).subspan(
++                            static_cast<std::size_t>(ck.shared_pages),
++                            static_cast<std::size_t>(end_page - ck.shared_pages));
++                        ops_.save_checkpoint_tail(ck.checkpoint_slot, tail);
++                    }
++                    runtime_.copy_slot(
++                        models::SlotRef{ck.checkpoint_slot, models::SlotKind::checkpoint},
++                        models::SlotRef{active_req.slot_id, models::SlotKind::active});
++                    if (drafter_ != nullptr && drafter_->slot_caps().neural_checkpoint_bytes > 0) {
++                        const bool draft_synced = active_req.has_complete_draft_prefix &&
++                            active_req.neural_synced_pos == split.split_to_save;
++                        if (draft_synced) runtime_.sync_pending_draft_prompt();
++                        drafter_->save_slot_checkpoint(
++                            ck.checkpoint_slot, active_req.slot_id,
++                            draft_synced ? split.split_to_save : 0, runtime_.stream());
++                    }
++                } catch (...) {
++                    if (sealed) kv_pool_.discard_sealed_checkpoint(ck.checkpoint_slot);
++                    throw;
++                }
++            }
+             active_req.highest_saved_split =
+                 std::max(active_req.highest_saved_split, split.split_to_save);
+         }
+@@ -1121,6 +1196,7 @@ void Loop::finish_active(std::size_t idx, FinishReason reason, bool allow_seal)
+         idle_slot0_.image_digests = ar->req->image_digests;
+         idle_slot0_.drafter_synced =
+             (drafter_ != nullptr && ar->neural_synced_pos == ar->seq_tokens);
++        idle_slot0_.has_complete_draft_prefix = ar->has_complete_draft_prefix;
+     } else {
+         invalidate_pending_batch_draft_slot(ar->slot_id);
+         kv_pool_.release_slot(ar->slot_id);
+diff --git a/src/engine/loop.h b/src/engine/loop.h
+index ee9262f..c5780ea 100644
+--- a/src/engine/loop.h
++++ b/src/engine/loop.h
+@@ -45,6 +45,8 @@ struct LoopHostOps {
+     std::function<bool(uint64_t store_id, std::span<const int32_t> page_ids,
+                        std::optional<models::SlotRef> state_slot)>
+         restore_pages;
++    std::function<void(int32_t checkpoint_slot, std::span<const int32_t> pages)> save_checkpoint_tail;
++    std::function<void(int32_t checkpoint_slot, std::span<const int32_t> pages)> restore_checkpoint_tail;
+ };
+ 
+ struct LoopConfig {
+@@ -138,6 +140,7 @@ class Loop {
+         int kv_synced_tokens = 0;
+         int yields_so_far = 0;
+         int neural_synced_pos = -1;
++        bool has_complete_draft_prefix = false;
+         int suffix_synced_pos = -1;
+         bool is_prefilling = true;
+         bool solo_spec_tried = false;
+@@ -187,6 +190,7 @@ class Loop {
+         std::vector<int32_t> tokens;
+         std::vector<tier::ImageDigest> image_digests;
+         bool drafter_synced = false;
++        bool has_complete_draft_prefix = false;
+     };
+ 
+     struct PendingBatchDraft {
+@@ -269,6 +273,9 @@ class Loop {
+     bool ensure_pages_for_step(std::span<const KvStepReserveRequest> reqs,
+                                std::vector<KvStepAllocation>& out_allocs);
+     void ensure_sealkv_private_page(ActiveReq& ar);
++    void restore_checkpoint(int32_t slot_id, const KvMatchResult& match);
++    bool restore_drafter_prefix(int32_t slot_id, int32_t checkpoint_slot,
++                                std::span<const int32_t> prefix);
+     void sync_slot_pages(int32_t slot_id);
+     void sync_slot_pages_trimmed(int32_t slot_id, int prev_pages);
+     void seal_and_sync(ActiveReq& ar, bool force_seal_tail = false);
+diff --git a/src/engine/loop_decode.cpp b/src/engine/loop_decode.cpp
+index dfea63f..32db8d8 100644
+--- a/src/engine/loop_decode.cpp
++++ b/src/engine/loop_decode.cpp
+@@ -149,6 +149,7 @@ bool Loop::try_admit_idle_slot0(const std::shared_ptr<Request>& req,
+     const int start_pos_tokens = static_cast<int>(cached_tokens);
+     const int page_tokens = kv_pool_.config().page_tokens;
+     const bool drafter_synced = idle_slot0_.drafter_synced;
++    const bool has_complete_draft_prefix = idle_slot0_.has_complete_draft_prefix;
+     idle_slot0_ = {};
+     if (grammar_worker_ != nullptr) grammar_worker_->cancel_slot(0);
+ 
+@@ -173,6 +174,8 @@ bool Loop::try_admit_idle_slot0(const std::shared_ptr<Request>& req,
+     active_req->kv_synced_tokens = start_pos_tokens;
+     active_req->highest_saved_split = (start_pos_tokens / page_tokens) * page_tokens;
+     active_req->neural_synced_pos = drafter_synced ? start_pos_tokens : -1;
++    active_req->has_complete_draft_prefix =
++        drafter_synced && has_complete_draft_prefix;
+     active_req->suffix_synced_pos = start_pos_tokens;
+     active_req->is_prefilling = true;
+ 
+@@ -1023,11 +1026,13 @@ void Loop::commit_batch_results(std::span<const std::size_t> decode_indices,
+         const KvMatchResult match =
+             kv_pool_.match_prefix(target->all_tokens, req->image_digests, req->tenant_ns);
+         const bool use_l1_match =
+-            !match.page_ids.empty() && match.reused_tokens > 0 &&
++            match.is_l1_hit() && match.reused_tokens > 0 &&
+             match.reused_tokens < static_cast<int>(target->all_tokens.size());
+         const KvMatchResult admit_match = use_l1_match ? match : KvMatchResult{};
+         const int32_t new_slot_id =
+-            kv_pool_.admit_slot(req->id, admit_match, 1, req->tenant_ns, old_slot_id);
++            kv_pool_.admit_slot(req->id, admit_match,
++                                1 + admit_match.private_prefix_pages(kv_pool_.config().page_tokens),
++                                req->tenant_ns, old_slot_id);
+         if (new_slot_id < 0) {
+             req->is_resumed = true;
+             {
+@@ -1046,35 +1051,28 @@ void Loop::commit_batch_results(std::span<const std::size_t> decode_indices,
+             continue;
+         }
+ 
++        target->slot_id = new_slot_id;
+         if (new_slot_id != old_slot_id) invalidate_pending_batch_draft_slot(new_slot_id);
+         const int start_pos_tokens = use_l1_match ? match.reused_tokens : 0;
+         if (use_l1_match && match.checkpoint_slot >= 0) {
+-            runtime_.copy_slot(models::SlotRef{new_slot_id, models::SlotKind::active},
+-                               models::SlotRef{match.checkpoint_slot, models::SlotKind::checkpoint});
++            restore_checkpoint(new_slot_id, match);
+         } else if (start_pos_tokens == 0) {
+             runtime_.reset_slot(new_slot_id);
+         }
+         sync_slot_pages(new_slot_id);
+-        if (drafter_ != nullptr) {
+-            drafter_->reset_slot(new_slot_id, runtime_.stream());
+-            if (start_pos_tokens > 0) {
+-                drafter_->observe_slot(
+-                    new_slot_id, 0,
+-                    std::span<const int32_t>(target->all_tokens.data(),
+-                                             static_cast<std::size_t>(start_pos_tokens)),
+-                    nullptr, runtime_.stream());
+-            }
+-        }
++        const bool draft_prefix_restored = restore_drafter_prefix(
++            new_slot_id, admit_match.checkpoint_slot,
++            std::span<const int32_t>(target->all_tokens).first(static_cast<std::size_t>(start_pos_tokens)));
+         const std::vector<int32_t> penalty_history =
+             plan::resume_penalties(req->prompt_ids, req->committed_gen, req->sampling.repeat_last_n);
+         runtime_.set_slot_modifiers(new_slot_id, req->sampling, penalty_history);
+ 
+-        target->slot_id = new_slot_id;
+         target->target_prefill_tokens = static_cast<int>(target->all_tokens.size());
+         target->prefill_pos = start_pos_tokens;
+         target->seq_tokens = start_pos_tokens;
+         target->kv_synced_tokens = start_pos_tokens;
+-        target->neural_synced_pos = -1;
++        target->neural_synced_pos = draft_prefix_restored ? start_pos_tokens : -1;
++        target->has_complete_draft_prefix = start_pos_tokens == 0 || draft_prefix_restored;
+         target->suffix_synced_pos = start_pos_tokens;
+         target->is_prefilling = true;
+         target->first_logits_dev = nullptr;
+diff --git a/src/engine/plan.cpp b/src/engine/plan.cpp
+index 90f1ea0..03ab329 100644
+--- a/src/engine/plan.cpp
++++ b/src/engine/plan.cpp
+@@ -265,15 +265,30 @@ PoolPlanResult pool(const PoolPlanInput& in) noexcept {
+     return out;
+ }
+ 
++std::size_t sealed_checkpoint_tail_bytes(const models::BatchSpec& spec, kv::Format format) noexcept {
++    if (!kv::is_sealed(format) || spec.branch_mode != models::BranchMode::checkpointed ||
++        spec.page_tokens <= 0) {
++        return 0;
++    }
++    return static_cast<std::size_t>(math::ceil_div(kv::k_seal_eff_tail_tokens, spec.page_tokens)) *
++           spec.kv_page_bytes;
++}
++
+ PoolPlanResult init_runtime_pool(models::ModelRuntime& runtime, draft::Drafter* drafter,
+                                  const RuntimePoolOptions& opts) {
+     PoolPlanInput plan_in{};
+     plan_in.spec = runtime.batch_spec();
++    plan_in.draft_caps = drafter ? drafter->slot_caps() : draft::SlotCaps{};
++    if (!opts.cache_is_enabled) {
++        plan_in.spec.checkpoint_slots = 0;
++    } else if (plan_in.spec.checkpoint_bytes > 0) {
++        plan_in.spec.checkpoint_bytes += sealed_checkpoint_tail_bytes(plan_in.spec, runtime.kv_format()) +
++                                         plan_in.draft_caps.neural_checkpoint_bytes;
++    }
+     if (opts.plan_recommended_max_slots > 0) {
+         plan_in.spec.recommended_max_slots =
+             std::min(plan_in.spec.recommended_max_slots, opts.plan_recommended_max_slots);
+     }
+-    plan_in.draft_caps = drafter ? drafter->slot_caps() : draft::SlotCaps{};
+     plan_in.requested_max_batch_slots = opts.requested_max_batch_slots;
+     plan_in.target_ctx_tokens = opts.target_ctx_tokens;
+     plan_in.free_vram_bytes = opts.free_vram_bytes;
+@@ -287,6 +302,7 @@ PoolPlanResult init_runtime_pool(models::ModelRuntime& runtime, draft::Drafter*
+     runtime.init_batch_pool(res.pool);
+     if (drafter != nullptr) {
+         drafter->init_slots(res.fitted_neural_slots, res.fitted_suffix_slots, runtime.stream());
++        drafter->init_slot_checkpoints(res.pool.checkpoint_slots);
+     }
+     return res;
+ }
+diff --git a/src/engine/plan.h b/src/engine/plan.h
+index 830698f..3aa3d3e 100644
+--- a/src/engine/plan.h
++++ b/src/engine/plan.h
+@@ -50,11 +50,14 @@ struct RuntimePoolOptions {
+     std::size_t host_ram_available_bytes = 0;
+     bool kv_grow = true;
+     bool use_multi_slot_spec = true;
++    bool cache_is_enabled = true;
+ };
+ static_assert(std::is_trivially_copyable_v<RuntimePoolOptions>);
+ 
+ PoolPlanResult pool(const PoolPlanInput& in) noexcept;
+ 
++std::size_t sealed_checkpoint_tail_bytes(const models::BatchSpec& spec, kv::Format format) noexcept;
++
+ PoolPlanResult init_runtime_pool(models::ModelRuntime& runtime, draft::Drafter* drafter,
+                                  const RuntimePoolOptions& opts);
+ 
+diff --git a/src/engine/scheduler.cpp b/src/engine/scheduler.cpp
+index 6efac85..56c6590 100644
+--- a/src/engine/scheduler.cpp
++++ b/src/engine/scheduler.cpp
+@@ -246,10 +246,10 @@ JobSnapshot Job::snapshot(bool is_active, Clock::time_point now) const {
+                              ? std::max(0.0, std::chrono::duration<double>(*started - submitted_at).count())
+                              : 0.0;
+         s.phase = prefill_done_.load(std::memory_order_acquire) ? "decode" : "prefill";
+-        if (first_tok.has_value() && s.generated_tokens > 1) {
+-            const double dec_s =
++        if (first_tok.has_value()) {
++            s.decode_s =
+                 std::max(1e-6, std::chrono::duration<double>(now - *first_tok).count());
+-            s.tok_s = static_cast<double>(s.generated_tokens - 1) / dec_s;
++            s.tok_s = static_cast<double>(std::max(0, s.generated_tokens - 1)) / s.decode_s;
+         }
+     }
+     return s;
+@@ -367,12 +367,16 @@ void Scheduler::set_max_queue(int max_queue) noexcept {
+ }
+ 
+ SchedulerStats Scheduler::stats() const {
+-    std::lock_guard lock(mu_);
+-    return SchedulerStats{
++    std::unique_lock lock(mu_);
++    SchedulerStats out{
+         static_cast<int>(waiting_.size()),
+         static_cast<int>(active_.size()),
+         max_queue_.load(std::memory_order_acquire),
+     };
++    const auto solo = active_.size() == 1 ? active_.front() : nullptr;
++    lock.unlock();
++    if (solo) out.active = solo->snapshot(true, Clock::now());
++    return out;
+ }
+ 
+ void Scheduler::close() {
+diff --git a/src/engine/scheduler.h b/src/engine/scheduler.h
+index 88d771c..72fa48f 100644
+--- a/src/engine/scheduler.h
++++ b/src/engine/scheduler.h
+@@ -63,6 +63,7 @@ struct JobSnapshot {
+     double elapsed_s = 0.0;
+     double queue_wait_s = 0.0;
+     double tok_s = 0.0;
++    double decode_s = 0.0;
+     bool cancel_requested = false;
+ };
+ 
+@@ -172,6 +173,7 @@ struct SchedulerStats {
+     int waiting = 0;
+     int running = 0;
+     int max_queue = 0;
++    std::optional<JobSnapshot> active = std::nullopt;
+ };
+ 
+ class Scheduler {
+diff --git a/src/models/common/dflash2.cpp b/src/models/common/dflash2.cpp
+index e0b6904..ea5d0c6 100644
+--- a/src/models/common/dflash2.cpp
++++ b/src/models/common/dflash2.cpp
+@@ -43,6 +43,24 @@ constexpr float k_default_c0_ratio = 0.80f;
+ constexpr int k_min_selector_top_k = 16;
+ constexpr int k_suffix_t1_min_len = 8;
+ 
++struct Qwen4SegSpec {
++    static constexpr int k_en_core_end = 32768;
++    static constexpr int k_en_end = 65536;
++    static constexpr int k_cjk_beg = 95712;       // 16-row aligned; includes '的' (95726)
++    static constexpr int k_cjk_core_end = 121344; // 16-row aligned; core high-freq CJK
++    static constexpr int k_cjk_full_end = 148352; // 16-row aligned; full [95712,148352) CJK
++    static constexpr int k_tail_len = 512;
++    static constexpr std::array<int, 6> k_tier_vocabs = {
++        33792, 59424, 66560, 92192, 122368, 149376,
++    };
++
++    static bool enabled(int valid_vocab) noexcept {
++        return (env::integer_or("SEPPIA_DFLASH2_SEGMENTS", 1) != 0) &&
++               (valid_vocab >= 248080) && ((valid_vocab & 15) == 0) &&
++               (k_cjk_full_end + 4096 < valid_vocab);
++    }
++};
++
+ struct DraftView {
+     const Config* cfg = nullptr;
+     int ring_slots = 0;
+@@ -69,6 +87,8 @@ struct DraftView {
+     const __nv_bfloat16* embed_stage_dev = nullptr;
+     const void* compact_q4_dev = nullptr;
+     int compact_q4_prefix_vocab = 0;
++    int compact_q4_skip_at_tile = 0;
++    int compact_q4_skip_delta_tiles = 0;
+     bool tree_mode = false;
+ };
+ 
+@@ -555,7 +575,8 @@ void run_draft_graph(const DraftView& v, nn::Ctx& c) {
+                 kernels::q4_lm_head_topk(pred_hidden.data, num_pred, hidden, v.compact_q4_dev,
+                                          v.compact_q4_prefix_vocab, hw, v.valid_vocab, top_k,
+                                          q8_qs.data, q8_d.data, stage_vals.data, stage_ids.data,
+-                                         c.stream);
++                                         c.stream, v.compact_q4_skip_at_tile,
++                                         v.compact_q4_skip_delta_tiles);
+                 kernels::topk_merge(stage_vals.data, stage_ids.data, num_pred, n_blocks, top_k,
+                                     cfg.output_multiplier, pre_cap, cand_ids.data,
+                                     unary_logits.data, c.stream, hw.row_map);
+@@ -1348,6 +1369,18 @@ DFlash2::DFlash2(const draft::Settings& settings, const gpu::Facts& facts, bool
+       c0_ratio_(k_default_c0_ratio),
+       last_stream_(stream),
+       vram_reserve_bytes_(settings.vram_reserve_bytes) {
++    const bool low_bw = facts_.sms > 0 && facts_.sms <= 24 && facts_.mem_bw_gbps <= 256;
++    if (step_cost_ratio_ > 0.0f && low_bw) {
++        step_cost_ratio_ = 0.068f;
++        c0_ratio_ = 0.70f;
++    }
++    if (const auto v = env::floating("SEPPIA_DFLASH2_STEP_COST")) {
++        step_cost_ratio_ = std::max(0.0f, *v);
++    }
++    if (const auto v = env::floating("SEPPIA_DFLASH2_C0_RATIO")) {
++        c0_ratio_ = std::clamp(*v, 0.0f, 1.0f);
++    }
++    allow_tree_mode_ = env::flag("SEPPIA_DFLASH2_TREE").value_or(!low_bw);
+     const std::filesystem::path dir = resolve_dflash2_path(settings, model_path);
+     cfg_ = load_config(dir);
+     ring_slots_ = cfg_.effective_ring_slots(max_ctx_tokens);
+@@ -1397,12 +1430,22 @@ DFlash2::DFlash2(const draft::Settings& settings, const gpu::Facts& facts, bool
+     }
+     if (shared_weights.unembed.format != weights::DenseFormat::exl3) {
+         const ShortlistTierPlan plan = plan_shortlist_tiers(valid_vocab_, cfg_.selector_top_k);
++        std::vector<int> meas_vocabs;
+         if (plan.count > 1) {
++            for (int t = 0; t < plan.count - 1; ++t) {
++                meas_vocabs.push_back(plan.vocabs[static_cast<std::size_t>(t)]);
++            }
++        }
++        if (Qwen4SegSpec::enabled(valid_vocab_)) {
++            for (int tv : Qwen4SegSpec::k_tier_vocabs) {
++                meas_vocabs.push_back(tv);
++            }
++        }
++        if (!meas_vocabs.empty()) {
+             static constexpr int32_t k_sentinel_row = 0;
+             weights::Dense mapped_unembed = shared_weights.unembed;
+             mapped_unembed.row_map = &k_sentinel_row;
+-            for (int t = 0; t < plan.count - 1; ++t) {
+-                const int tv = plan.vocabs[static_cast<std::size_t>(t)];
++            for (int tv : meas_vocabs) {
+                 for (const auto& [slot_count, block_tokens] : k_measure_shapes) {
+                     if (slot_count > 0 && block_tokens < 2) continue;
+                     draft_ws = std::max(
+@@ -1724,6 +1767,9 @@ DFlash2::DFlash2(const draft::Settings& settings, const gpu::Facts& facts, bool
+         fp = math::hash_combine(fp, static_cast<uint64_t>(pinned_tail_count_));
+         fp = math::hash_combine(fp, static_cast<uint64_t>(k_exl3_shortlist_hot_strips));
+         fp = math::hash_combine(fp, static_cast<uint64_t>(num_tiers_));
++    } else if (segmented_shortlist_) {
++        fp = math::hash_combine(fp, math::fnv1a64("shortlist.qwen4_seg.v2"));
++        fp = math::hash_combine(fp, static_cast<uint64_t>(num_tiers_));
+     }
+     fingerprint_hash_ = fp;
+ 
+@@ -1743,6 +1789,13 @@ DFlash2::DFlash2(const draft::Settings& settings, const gpu::Facts& facts, bool
+         } else {
+             exl3_note = ", exl3_strips=off";
+         }
++    } else if (num_tiers_ > 1) {
++        exl3_note = segmented_shortlist_ ? ", shortlist=qwen4_seg(" : ", shortlist=prefix(";
++        for (int t = 0; t < num_tiers_; ++t) {
++            if (t > 0) exl3_note.push_back('/');
++            exl3_note += std::to_string(tiers_[static_cast<std::size_t>(t)].vocab);
++        }
++        exl3_note += ", q4=" + std::to_string(compact_q4_vocab_) + ")";
+     }
+     char msg[512];
+     const std::string_view wf_name = weights::name_of(weight_format_);
+@@ -1883,7 +1936,7 @@ void DFlash2::init_shortlist(Stream stream) {
+                 host_init[off + static_cast<std::size_t>(st.prefix_strips + i)] =
+                     pinned_tail_begin_ + i;
+             }
+-            const uint8_t bit = static_cast<uint8_t>(1u << t);
++            const uint16_t bit = static_cast<uint16_t>(1u << t);
+             for (int s = 0; s < k_exl3_shortlist_hot_strips; ++s) {
+                 const int32_t sid = st.prefix_strips + s;
+                 host_init[off + static_cast<std::size_t>(st.hot_offset + s)] = sid;
+@@ -1900,28 +1953,110 @@ void DFlash2::init_shortlist(Stream stream) {
+         return;
+     }
+ 
+-    const ShortlistTierPlan plan =
+-        (vocab_override_ == 0 && shared_.unembed.row_map == nullptr)
+-            ? plan_shortlist_tiers(valid_vocab_, cfg_.selector_top_k)
+-            : ShortlistTierPlan{{{vocab_override_ > 0 ? vocab_override_ : valid_vocab_}}, 1};
+-    if (plan.count <= 1) {
+-        const int v = plan.vocabs[0];
+-        tiers_[0] = ShortlistTier{v, v, const_cast<int32_t*>(shared_.unembed.row_map), 0};
+-        num_tiers_ = 1;
+-        return;
+-    }
++    hot_init_base_.fill(0);
++    segmented_shortlist_ = false;
++    struct VocabSpan {
++        int beg = 0;
++        int end = 0;
++    };
++    struct TierPlan {
++        int hot_offset = 0;
++        int hot_init_base = 0;
++        int q4_skip_at_tile = 0;
++        int q4_skip_delta_tiles = 0;
++        int q4_required_vocab = 0;
++        std::array<VocabSpan, 6> spans{};
++        int span_count = 0;
++    };
++
++    const bool allow_pruned = (vocab_override_ == 0 && shared_.unembed.row_map == nullptr);
++    const bool use_qwen4_segments = allow_pruned && Qwen4SegSpec::enabled(valid_vocab_);
+ 
+-    const int pruned_tiers = plan.count - 1;
++    std::array<TierPlan, k_max_shortlist_tiers - 1> plans{};
++    int pruned_tiers = 0;
+     std::size_t map_elems = 0;
+-    for (int t = 0; t < pruned_tiers; ++t) {
+-        const int tv = plan.vocabs[static_cast<std::size_t>(t)];
+-        tiers_[static_cast<std::size_t>(t)] =
+-            ShortlistTier{tv, tv - k_shortlist_hot_slots, nullptr, 0};
+-        map_elems += static_cast<std::size_t>(tv);
++    if (use_qwen4_segments) {
++        segmented_shortlist_ = true;
++        const int tail_beg = valid_vocab_ - Qwen4SegSpec::k_tail_len;
++        const int s0_len = Qwen4SegSpec::k_en_core_end + Qwen4SegSpec::k_tail_len;
++        const int cjk_core_len = Qwen4SegSpec::k_cjk_core_end - Qwen4SegSpec::k_cjk_beg;
++        const int en_ext_len = Qwen4SegSpec::k_en_end - Qwen4SegSpec::k_en_core_end;
++        const int tech_en_len = Qwen4SegSpec::k_cjk_beg - Qwen4SegSpec::k_en_end;
++        const int cjk_rare_len = Qwen4SegSpec::k_cjk_full_end - Qwen4SegSpec::k_cjk_core_end;
++
++        const VocabSpan s_en0{0, Qwen4SegSpec::k_en_core_end};
++        const VocabSpan s_tail{tail_beg, valid_vocab_};
++        const VocabSpan s_cjk1{Qwen4SegSpec::k_cjk_beg, Qwen4SegSpec::k_cjk_core_end};
++        const VocabSpan s_en2{Qwen4SegSpec::k_en_core_end, Qwen4SegSpec::k_en_end};
++        const VocabSpan s_tech3{Qwen4SegSpec::k_en_end, Qwen4SegSpec::k_cjk_beg};
++        const VocabSpan s_cjk4{Qwen4SegSpec::k_cjk_core_end, Qwen4SegSpec::k_cjk_full_end};
++
++        const int t0_off = s0_len;
++        const int t1_off = t0_off + cjk_core_len;
++        const int t2_off = t0_off + en_ext_len;
++        const int t3_off = t1_off + en_ext_len;
++        const int t4_off = t3_off + tech_en_len;
++        const int t5_off = t4_off + cjk_rare_len;
++
++        plans[0] = TierPlan{t0_off, Qwen4SegSpec::k_en_core_end, 0, 0, t0_off, {s_en0, s_tail}, 2};
++        plans[1] = TierPlan{
++            t1_off, Qwen4SegSpec::k_cjk_core_end, 0, 0, t1_off, {s_en0, s_tail, s_cjk1}, 3};
++        plans[2] = TierPlan{t2_off,
++                            Qwen4SegSpec::k_en_end,
++                            t0_off >> 4,
++                            cjk_core_len >> 4,
++                            t3_off,
++                            {s_en0, s_tail, s_en2},
++                            3};
++        plans[3] = TierPlan{
++            t3_off, Qwen4SegSpec::k_en_end, 0, 0, t3_off, {s_en0, s_tail, s_cjk1, s_en2}, 4};
++        plans[4] = TierPlan{
++            t4_off, Qwen4SegSpec::k_cjk_core_end, 0, 0, t4_off,
++            {s_en0, s_tail, s_cjk1, s_en2, s_tech3}, 5};
++        plans[5] = TierPlan{t5_off,
++                            Qwen4SegSpec::k_cjk_full_end,
++                            0,
++                            0,
++                            t5_off,
++                            {s_en0, s_tail, s_cjk1, s_en2, s_tech3, s_cjk4},
++                            6};
++
++        pruned_tiers = 6;
++        for (int t = 0; t < pruned_tiers; ++t) {
++            const auto tu = static_cast<std::size_t>(t);
++            const TierPlan& pl = plans[tu];
++            const int tv = pl.hot_offset + k_shortlist_hot_slots;
++            tiers_[tu] = ShortlistTier{tv, pl.hot_offset, nullptr, 0, 0, 0, nullptr,
++                                       pl.q4_skip_at_tile, pl.q4_skip_delta_tiles,
++                                       pl.q4_required_vocab};
++            hot_init_base_[tu] = pl.hot_init_base;
++            map_elems += static_cast<std::size_t>(tv);
++        }
++    } else {
++        const ShortlistTierPlan plan =
++            allow_pruned
++                ? plan_shortlist_tiers(valid_vocab_, cfg_.selector_top_k)
++                : ShortlistTierPlan{{{vocab_override_ > 0 ? vocab_override_ : valid_vocab_}}, 1};
++        if (plan.count <= 1) {
++            const int v = plan.vocabs[0];
++            tiers_[0] = ShortlistTier{v, v, const_cast<int32_t*>(shared_.unembed.row_map), 0};
++            num_tiers_ = 1;
++            return;
++        }
++        pruned_tiers = plan.count - 1;
++        for (int t = 0; t < pruned_tiers; ++t) {
++            const auto tu = static_cast<std::size_t>(t);
++            const int tv = plan.vocabs[tu];
++            const int hot_off = tv - k_shortlist_hot_slots;
++            tiers_[tu] = ShortlistTier{tv, hot_off, nullptr, 0, 0, 0, nullptr, 0, 0, hot_off};
++            plans[tu] = TierPlan{hot_off, hot_off, 0, 0, hot_off, {VocabSpan{0, hot_off}}, 1};
++            hot_init_base_[tu] = hot_off;
++            map_elems += static_cast<std::size_t>(tv);
++        }
+     }
+     tiers_[static_cast<std::size_t>(pruned_tiers)] =
+         ShortlistTier{valid_vocab_, valid_vocab_, nullptr, 0};
+-    num_tiers_ = plan.count;
++    num_tiers_ = pruned_tiers + 1;
+     shortlist_map_dev_ =
+         static_cast<int32_t*>(heap_.alloc(map_elems * sizeof(int32_t), 256));
+     const std::size_t hot_pin_bytes =
+@@ -1932,49 +2067,63 @@ void DFlash2::init_shortlist(Stream stream) {
+     }
+     shortlist_hot_pinned_ =
+         pinned ? std::move(*pinned) : cuda::PinnedHost::unpinned(hot_pin_bytes);
+-    hot_mask_.assign(static_cast<std::size_t>(valid_vocab_), 0u);
++    hot_mask_.assign(static_cast<std::size_t>(valid_vocab_), uint16_t{0});
+ 
+     std::vector<int32_t> host_init(map_elems);
+     std::size_t off = 0;
+     for (int t = 0; t < pruned_tiers; ++t) {
+-        ShortlistTier& st = tiers_[static_cast<std::size_t>(t)];
++        const auto tu = static_cast<std::size_t>(t);
++        ShortlistTier& st = tiers_[tu];
++        const TierPlan& plan = plans[tu];
+         st.row_map_dev = shortlist_map_dev_ + off;
+-        for (int i = 0; i < st.vocab; ++i) {
+-            host_init[off + static_cast<std::size_t>(i)] = i;
++        const uint16_t static_bit = static_cast<uint16_t>(256u << t);
++        int write_idx = 0;
++        for (int si = 0; si < plan.span_count; ++si) {
++            const VocabSpan& sp = plan.spans[static_cast<std::size_t>(si)];
++            for (int phys = sp.beg; phys < sp.end; ++phys) {
++                host_init[off + static_cast<std::size_t>(write_idx++)] = phys;
++                hot_mask_[static_cast<std::size_t>(phys)] |= static_bit;
++            }
+         }
+-        const uint8_t bit = static_cast<uint8_t>(1u << t);
++        const uint16_t bit = static_cast<uint16_t>(1u << t);
+         for (int s = 0; s < k_shortlist_hot_slots; ++s) {
+-            const int32_t tok = st.hot_offset + s;
+-            hot_ring_[static_cast<std::size_t>(t)][static_cast<std::size_t>(s)] = tok;
++            const int32_t tok = plan.hot_init_base + s;
++            host_init[off + static_cast<std::size_t>(st.hot_offset + s)] = tok;
++            hot_ring_[tu][static_cast<std::size_t>(s)] = tok;
+             hot_mask_[static_cast<std::size_t>(tok)] |= bit;
+         }
+-        hot_cursor_[static_cast<std::size_t>(t)] = 0;
+-        hot_gen_[static_cast<std::size_t>(t)] = 0;
++        hot_cursor_[tu] = 0;
++        hot_gen_[tu] = 0;
+         off += static_cast<std::size_t>(st.vocab);
+     }
+     CUDA_CHECK(cudaMemcpyAsync(shortlist_map_dev_, host_init.data(), map_elems * sizeof(int32_t),
+                                cudaMemcpyHostToDevice, stream));
+     if (kernels::supports_compact_q4_head(shared_.unembed) && num_tiers_ > 1 && max_tokens_ >= 1 &&
+         cfg_.selector_top_k <= k_q4_max_top_k) {
+-        const int pref_tier = std::min(1, num_tiers_ - 2);
++        const int max_q4_tier =
++            use_qwen4_segments ? (num_tiers_ - 2) : std::min(1, num_tiers_ - 2);
+         std::size_t free_bytes = 0;
+         std::size_t total_bytes = 0;
+         CUDA_CHECK(cudaMemGetInfo(&free_bytes, &total_bytes));
+         int chosen_vocab = 0;
+         std::size_t chosen_bytes = 0;
+-        for (int t = pref_tier; t >= 0; --t) {
+-            const int cand_vocab = tiers_[static_cast<std::size_t>(t)].hot_offset;
++        const int32_t* chosen_row_map = nullptr;
++        for (int t = max_q4_tier; t >= 0; --t) {
++            const ShortlistTier& qst = tiers_[static_cast<std::size_t>(t)];
++            if (use_qwen4_segments && qst.q4_skip_delta_tiles > 0) continue;
++            const int cand_vocab = qst.hot_offset;
+             const std::size_t cand_bytes = q4_lm_head_bytes(cand_vocab, shared_.unembed.cols);
+             if (should_build_compact_q4(free_bytes, vram_reserve_bytes_, cand_bytes)) {
+                 chosen_vocab = cand_vocab;
+                 chosen_bytes = cand_bytes;
++                chosen_row_map = use_qwen4_segments ? qst.row_map_dev : nullptr;
+                 break;
+             }
+         }
+         if (chosen_vocab > 0) {
+             compact_q4_buf_ = cuda::DeviceBuffer(chosen_bytes);
+             kernels::repack_to_q4_tiles(shared_.unembed, chosen_vocab, compact_q4_buf_.data(),
+-                                        stream);
++                                        stream, chosen_row_map);
+             compact_q4_vocab_ = chosen_vocab;
+         } else {
+             perf::state().note("dflash2_compact_q4_skipped_vram",
+@@ -2006,18 +2155,20 @@ void DFlash2::observe_tokens(std::span<const int32_t> tokens) noexcept {
+         }
+         for (int t = 0; t < pruned_tiers; ++t) {
+             const ShortlistTier& st = tiers_[static_cast<std::size_t>(t)];
++            const uint16_t static_bit = static_cast<uint16_t>(256u << t);
+             bool covered = exl3_strip_mode_
+                                ? ((key < st.prefix_strips) || (key >= pinned_tail_begin_))
+-                               : (key < st.hot_offset);
++                               : ((hot_mask_[static_cast<std::size_t>(key)] & static_bit) != 0u);
+             if (!covered) {
+-                const uint8_t bit = static_cast<uint8_t>(1u << t);
++                const uint16_t bit = static_cast<uint16_t>(1u << t);
+                 covered = (hot_mask_[static_cast<std::size_t>(key)] & bit) != 0u;
+                 if (!covered) {
+                     const int cur = hot_cursor_[static_cast<std::size_t>(t)];
+                     const int32_t evicted =
+                         hot_ring_[static_cast<std::size_t>(t)][static_cast<std::size_t>(cur)];
+                     if (evicted >= 0 && evicted < key_limit) {
+-                        hot_mask_[static_cast<std::size_t>(evicted)] &= static_cast<uint8_t>(~bit);
++                        hot_mask_[static_cast<std::size_t>(evicted)] &=
++                            static_cast<uint16_t>(~bit);
+                     }
+                     hot_ring_[static_cast<std::size_t>(t)][static_cast<std::size_t>(cur)] = key;
+                     hot_mask_[static_cast<std::size_t>(key)] |= bit;
+@@ -2216,9 +2367,12 @@ void DFlash2::run_draft_pass(nn::Ctx& c, int tier_idx, bool tree_mode, int num_s
+         dv.params = params_dev_;
+     }
+     if (compact_q4_buf_.data() != nullptr && st.hot_offset > 0 &&
+-        st.hot_offset <= compact_q4_vocab_ && st.row_map_dev != nullptr) {
++        st.q4_required_vocab > 0 && st.q4_required_vocab <= compact_q4_vocab_ &&
++        st.row_map_dev != nullptr) {
+         dv.compact_q4_dev = compact_q4_buf_.data();
+         dv.compact_q4_prefix_vocab = st.hot_offset;
++        dv.compact_q4_skip_at_tile = st.q4_skip_at_tile;
++        dv.compact_q4_skip_delta_tiles = st.q4_skip_delta_tiles;
+     }
+     run_draft_graph(dv, c);
+     if (!c.is_measuring()) {
+@@ -2472,9 +2626,9 @@ void DFlash2::rebuild_hot_mask() noexcept {
+     const int pruned_tiers = num_tiers_ - 1;
+     const int hot_slots = exl3_strip_mode_ ? k_exl3_shortlist_hot_strips : k_shortlist_hot_slots;
+     const int id_limit = exl3_strip_mode_ ? total_strips_ : valid_vocab_;
+-    std::fill(hot_mask_.begin(), hot_mask_.end(), uint8_t{0});
++    for (uint16_t& m : hot_mask_) m &= uint16_t{0xFF00u};
+     for (int t = 0; t < pruned_tiers; ++t) {
+-        const uint8_t bit = static_cast<uint8_t>(1u << t);
++        const uint16_t bit = static_cast<uint16_t>(1u << t);
+         const auto& ring = hot_ring_[static_cast<std::size_t>(t)];
+         for (int s = 0; s < hot_slots; ++s) {
+             const int32_t id = ring[static_cast<std::size_t>(s)];
+@@ -2504,7 +2658,8 @@ void DFlash2::reset(Stream stream) {
+             exl3_strip_mode_ ? k_exl3_shortlist_hot_strips : k_shortlist_hot_slots;
+         for (int t = 0; t < pruned_tiers; ++t) {
+             const ShortlistTier& st = tiers_[static_cast<std::size_t>(t)];
+-            const int base = exl3_strip_mode_ ? st.prefix_strips : st.hot_offset;
++            const int base = exl3_strip_mode_ ? st.prefix_strips
++                                             : hot_init_base_[static_cast<std::size_t>(t)];
+             for (int s = 0; s < hot_slots; ++s) {
+                 hot_ring_[static_cast<std::size_t>(t)][static_cast<std::size_t>(s)] = base + s;
+             }
+@@ -2767,12 +2922,26 @@ void DFlash2::set_suffix_hint(int match_len, std::span<const int32_t> tokens) no
+     }
+ }
+ 
++DFlash2::ShortlistState DFlash2::shortlist_state() const noexcept {
++    return {active_tier_, obs_count_, win_pos_, miss_mask_, hot_cursor_, hot_ring_};
++}
++
++void DFlash2::restore_shortlist_state(const ShortlistState& saved) noexcept {
++    active_tier_ = saved.active_tier;
++    obs_count_ = saved.obs_count;
++    win_pos_ = saved.win_pos;
++    miss_mask_ = saved.miss_mask;
++    hot_cursor_ = saved.hot_cursor;
++    hot_ring_ = saved.hot_ring;
++    rebuild_hot_mask();
++}
++
+ void DFlash2::save_checkpoint(Stream stream) {
+     last_stream_ = stream;
+     CUDA_CHECK(
+         cudaMemcpyAsync(checkpoint_buf_, kv_ring_base_, kv_ring_bytes_, cudaMemcpyDeviceToDevice, stream));
+     checkpoint_length_ = length_;
+-    ckpt_shortlist_ = {active_tier_, obs_count_, win_pos_, miss_mask_, hot_cursor_, hot_ring_};
++    ckpt_shortlist_ = shortlist_state();
+ 
+     constexpr int32_t k_df2_meta_magic = 0x44463231;
+     constexpr int32_t k_df2_meta_ver = 1;
+@@ -2807,13 +2976,7 @@ void DFlash2::restore_checkpoint(Stream stream) {
+     CUDA_CHECK(
+         cudaMemcpyAsync(kv_ring_base_, checkpoint_buf_, kv_ring_bytes_, cudaMemcpyDeviceToDevice, stream));
+     length_ = checkpoint_length_;
+-    active_tier_ = ckpt_shortlist_.active_tier;
+-    obs_count_ = ckpt_shortlist_.obs_count;
+-    win_pos_ = ckpt_shortlist_.win_pos;
+-    miss_mask_ = ckpt_shortlist_.miss_mask;
+-    hot_cursor_ = ckpt_shortlist_.hot_cursor;
+-    hot_ring_ = ckpt_shortlist_.hot_ring;
+-    rebuild_hot_mask();
++    restore_shortlist_state(ckpt_shortlist_);
+ }
+ 
+ std::vector<ConstDeviceSpan> DFlash2::checkpoint_read_spans() const {
+diff --git a/src/models/common/dflash2.h b/src/models/common/dflash2.h
+index 328848e..3261f98 100644
+--- a/src/models/common/dflash2.h
++++ b/src/models/common/dflash2.h
+@@ -35,7 +35,7 @@ namespace seppia::dflash2 {
+ inline constexpr int k_max_block_size = 16;
+ inline constexpr int k_max_batch_draft_slots = 16;
+ inline constexpr int k_max_batch_draft_rows = 64;
+-inline constexpr int k_max_batch_draft_graphs = 64;
++inline constexpr int k_max_batch_draft_graphs = 128;
+ inline constexpr int k_max_batch_layers = 16;
+ inline constexpr float k_draft_temp_scale = 0.80f;
+ inline constexpr int k_max_top_k = 32;
+@@ -49,7 +49,8 @@ inline constexpr int k_q4_topk_max_blocks = 256;
+ inline constexpr int k_q4_max_top_k = 16;
+ inline constexpr int k_shortlist_tier0 = 98304;
+ inline constexpr int k_shortlist_hot_slots = 512;
+-inline constexpr int k_max_shortlist_tiers = 4;
++inline constexpr int k_max_prefix_shortlist_tiers = 4;
++inline constexpr int k_max_shortlist_tiers = 7;
+ inline constexpr std::size_t k_compact_q4_vram_headroom_bytes = std::size_t{256} << 20;
+ inline constexpr int k_exl3_shortlist_hot_strips = 64;
+ inline constexpr int k_exl3_shortlist_tail_strips = 4;
+@@ -104,7 +105,7 @@ constexpr ShortlistTierPlan plan_shortlist_tiers(int valid_vocab, int selector_t
+         return plan;
+     }
+     auto push_tier = [&](int v) {
+-        if (plan.count >= k_max_shortlist_tiers - 1) return;
++        if (plan.count >= k_max_prefix_shortlist_tiers - 1) return;
+         if (v <= k_shortlist_hot_slots + selector_top_k) return;
+         if (v > valid_vocab - k_min_margin) return;
+         if (plan.count > 0 &&
+@@ -448,13 +449,15 @@ bool supports_compact_q4_head(const weights::Dense& w) noexcept;
+ 
+ bool supports_q4_lm_head_topk(const weights::Dense& w, int m, int top_k) noexcept;
+ 
+-void repack_to_q4_tiles(const weights::Dense& w, int max_rows, void* dst_q4_tiles, Stream stream);
++void repack_to_q4_tiles(const weights::Dense& w, int max_rows, void* dst_q4_tiles, Stream stream,
++                          const int32_t* prefix_row_map = nullptr);
+ 
+ void prewarm_topk_attributes();
+ 
+ void q4_lm_head_topk(const __nv_bfloat16* x, int m, int k, const void* q4_tiles, int prefix_vocab,
+                      const weights::Dense& hot_w, int total_vocab, int top_k, int32_t* q8_qs_ws,
+-                     float* q8_d_ws, float* stage_vals, int32_t* stage_ids, Stream stream);
++                     float* q8_d_ws, float* stage_vals, int32_t* stage_ids, Stream stream,
++                     int skip_at_tile = 0, int skip_delta_tiles = 0);
+ 
+ void grouped_conv_add_norm(const __nv_bfloat16* x, const __nv_bfloat16* delta,
+                            const __nv_bfloat16* base, const __nv_bfloat16* norm_w,
+@@ -622,8 +625,8 @@ class DFlash2 final : public draft::Drafter {
+     draft::Proposal override_proposal(std::span<const int32_t> tokens, Stream stream);
+     void set_sampling(int32_t top_k, float top_p) noexcept override;
+     bool supports_tree_mode() const noexcept override {
+-        return cfg_.block_size == seppia::kernels::k_max_tree_nodes && max_tokens_ == 7 &&
+-               cfg_.selector_top_k <= 16;
++        return allow_tree_mode_ && cfg_.block_size == seppia::kernels::k_max_tree_nodes &&
++               max_tokens_ == 7 && cfg_.selector_top_k <= 16;
+     }
+     void set_tree_mode(bool enabled, float tree_temp, float depth_decay,
+                        int max_width) noexcept override;
+@@ -637,6 +640,9 @@ class DFlash2 final : public draft::Drafter {
+     void warm_slots(std::span<const int> slot_counts, int verify_row_cap, Stream stream,
+                     std::size_t vram_floor_bytes = 0) override;
+     void reset_slot(int32_t slot_id, Stream stream) override;
++    void init_slot_checkpoints(int count) override;
++    void save_slot_checkpoint(int32_t id, int32_t slot_id, int prefix_tokens, Stream stream) override;
++    bool restore_slot_checkpoint(int32_t id, int32_t slot_id, int prefix_tokens, Stream stream) override;
+     void retain_slot_prefix(int32_t slot_id, int prefix_tokens, Stream stream) override;
+     void observe_slot(int32_t slot_id, int start_token_pos, std::span<const int32_t> tokens,
+                       const uint16_t* taps_bf16_dev, Stream stream) override;
+@@ -662,6 +668,9 @@ class DFlash2 final : public draft::Drafter {
+         int prefix_strips = 0;
+         int map_strips = 0;
+         int32_t* strip_map_dev = nullptr;
++        int q4_skip_at_tile = 0;
++        int q4_skip_delta_tiles = 0;
++        int q4_required_vocab = 0;
+     };
+ 
+     void init_shortlist(Stream stream);
+@@ -742,10 +751,12 @@ class DFlash2 final : public draft::Drafter {
+     int shortlist_pin_phase_ = 0;
+     int32_t* shortlist_map_dev_ = nullptr;
+     cuda::PinnedHost shortlist_hot_pinned_{};
+-    std::vector<uint8_t> hot_mask_;
++    std::vector<uint16_t> hot_mask_;
+     std::array<std::array<int32_t, k_shortlist_hot_slots>, k_max_shortlist_tiers - 1> hot_ring_{};
+     std::array<int, k_max_shortlist_tiers - 1> hot_cursor_{};
++    std::array<int, k_max_shortlist_tiers - 1> hot_init_base_{};
+     std::array<uint32_t, k_max_shortlist_tiers - 1> hot_gen_{};
++    bool segmented_shortlist_ = false;
+     int obs_count_ = 0;
+     int win_pos_ = 0;
+     std::array<uint32_t, k_max_shortlist_tiers - 1> miss_mask_{};
+@@ -759,10 +770,19 @@ class DFlash2 final : public draft::Drafter {
+         std::array<std::array<int32_t, k_shortlist_hot_slots>, k_max_shortlist_tiers - 1> hot_ring{};
+     };
+ 
++    ShortlistState shortlist_state() const noexcept;
++    void restore_shortlist_state(const ShortlistState& saved) noexcept;
+     void rebuild_hot_mask() noexcept;
+     bool parse_checkpoint_meta(std::span<const int32_t> ctx_tokens, int& out_length,
+                                ShortlistState& out_state) const noexcept;
+ 
++    struct SlotCheckpoint {
++        int prefix_tokens = 0;
++        bool has_solo_shortlist = false;
++        ShortlistState shortlist{};
++    };
++    cuda::DeviceBuffer slot_checkpoint_rings_;
++    std::vector<SlotCheckpoint> slot_checkpoints_;
+     ShortlistState ckpt_shortlist_{};
+     std::vector<int32_t> ckpt_ctx_meta_;
+ 
+@@ -772,6 +792,7 @@ class DFlash2 final : public draft::Drafter {
+     bool graph_ready_ = false;
+     bool tree_graph_ready_ = false;
+ 
++    bool allow_tree_mode_ = true;
+     bool tree_mode_ = false;
+     float tree_temp_ = 0.0f;
+     float tree_depth_decay_ = 0.95f;
+diff --git a/src/models/common/dflash2_kernels.cu b/src/models/common/dflash2_kernels.cu
+index 849f368..dc903f4 100644
+--- a/src/models/common/dflash2_kernels.cu
++++ b/src/models/common/dflash2_kernels.cu
+@@ -1279,8 +1279,8 @@ __device__ __forceinline__ void decode_s8tc_word4(uint32_t word, float dw, float
+ 
+ template <weights::DenseFormat Fmt>
+ __global__ void __launch_bounds__(128)
+-repack_row_major_to_q4_tiles_kernel(weights::Dense w, int max_rows,
+-                                    Q4BlockTile* __restrict__ dst_tiles) {
++repack_row_major_to_q4_tiles_kernel(weights::Dense w, const int32_t* __restrict__ row_map,
++                                    int max_rows, Q4BlockTile* __restrict__ dst_tiles) {
+     using Tile = seppia::kernels::dense::WeightTile<Fmt>;
+     const int n_blks = w.cols >> 5;
+     const int n_tiles = (max_rows + 15) >> 4;
+@@ -1299,15 +1299,17 @@ repack_row_major_to_q4_tiles_kernel(weights::Dense w, int max_rows,
+         float v_lo[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+         float v_hi[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+         if (r < max_rows) {
+-            const float rs = Tile::load_row_scale(w, r);
++            const int phys = (row_map != nullptr) ? seppia::kernels::ld_ro_weight_i32(row_map + r)
++                                                  : r;
++            const float rs = Tile::load_row_scale(w, phys);
+             float buf8[8];
+             const typename Tile::BlockState st_lo =
+-                Tile::load_block(w, r, col_lo / Tile::k_block_k);
++                Tile::load_block(w, phys, col_lo / Tile::k_block_k);
+             Tile::decode8_f32(st_lo, col_lo % Tile::k_block_k, buf8);
+ #pragma unroll
+             for (int j = 0; j < 4; ++j) v_lo[j] = (hi4 ? buf8[4 + j] : buf8[j]) * rs;
+             const typename Tile::BlockState st_hi =
+-                Tile::load_block(w, r, col_hi / Tile::k_block_k);
++                Tile::load_block(w, phys, col_hi / Tile::k_block_k);
+             Tile::decode8_f32(st_hi, col_hi % Tile::k_block_k, buf8);
+ #pragma unroll
+             for (int j = 0; j < 4; ++j) v_hi[j] = (hi4 ? buf8[4 + j] : buf8[j]) * rs;
+@@ -1325,7 +1327,8 @@ repack_row_major_to_q4_tiles_kernel(weights::Dense w, int max_rows,
+ 
+ template <weights::DenseFormat Fmt>
+ __global__ void __launch_bounds__(128)
+-repack_s8tc_to_q4_tiles_kernel(const uint8_t* __restrict__ src_tiles, int max_rows, int cols,
++repack_s8tc_to_q4_tiles_kernel(const uint8_t* __restrict__ src_tiles,
++                               const int32_t* __restrict__ row_map, int max_rows, int cols,
+                                Q4BlockTile* __restrict__ dst_tiles) {
+     constexpr std::size_t k_tb = seppia::kernels::dense::detail::s8tc_tile_bytes_ct<Fmt>();
+     const int n_blks = cols >> 5;
+@@ -1337,28 +1340,56 @@ repack_s8tc_to_q4_tiles_kernel(const uint8_t* __restrict__ src_tiles, int max_ro
+     const int lane = static_cast<int>(threadIdx.x) & 31;
+     const int gid = lane >> 2;
+     const int gth = lane & 3;
+-    const uint8_t* tile_ptr =
+-        src_tiles + (static_cast<std::size_t>(tile_idx) * static_cast<std::size_t>(n_blks) +
+-                     static_cast<std::size_t>(blk)) *
+-                        k_tb;
+-
+-    uint32_t a0 = 0u, a1 = 0u, a2 = 0u, a3 = 0u;
+-    float dw0 = 0.0f, dm0 = 0.0f, dw1 = 0.0f, dm1 = 0.0f;
+-    seppia::kernels::dense::detail::unpack_s8tc_tile<Fmt, seppia::kernels::l2::Evict::none>(
+-        tile_ptr, lane, gid, 0ULL, a0, a1, a2, a3, dw0, dm0, dw1, dm1);
+-
+     const int r0 = tile_idx * 16 + gid;
++    const int phys0 = (row_map != nullptr && r0 < max_rows)
++                          ? seppia::kernels::ld_ro_weight_i32(row_map + r0)
++                          : r0;
++    const int phys1 = (row_map != nullptr && r0 + 8 < max_rows)
++                          ? seppia::kernels::ld_ro_weight_i32(row_map + r0 + 8)
++                          : (r0 + 8);
+     float v0_lo[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+     float v0_hi[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+     float v1_lo[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+     float v1_hi[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+-    if (r0 < max_rows) {
+-        decode_s8tc_word4<Fmt>(a0, dw0, dm0, false, v0_lo);
+-        decode_s8tc_word4<Fmt>(a2, dw0, dm0, true, v0_hi);
+-    }
+-    if (r0 + 8 < max_rows) {
+-        decode_s8tc_word4<Fmt>(a1, dw1, dm1, false, v1_lo);
+-        decode_s8tc_word4<Fmt>(a3, dw1, dm1, true, v1_hi);
++    auto decode_phys = [&](int phys, float (&v_lo)[4], float (&v_hi)[4]) {
++        const int src_tile = phys >> 4;
++        const int r_in_tile = phys & 15;
++        const int sgid = r_in_tile & 7;
++        const bool is_hi = (r_in_tile >> 3) != 0;
++        const int t_lane = sgid * 4 + gth;
++        const uint8_t* tile_ptr =
++            src_tiles + (static_cast<std::size_t>(src_tile) * static_cast<std::size_t>(n_blks) +
++                         static_cast<std::size_t>(blk)) *
++                            k_tb;
++        uint32_t a0 = 0u, a1 = 0u, a2 = 0u, a3 = 0u;
++        float dw0 = 0.0f, dm0 = 0.0f, dw1 = 0.0f, dm1 = 0.0f;
++        seppia::kernels::dense::detail::unpack_s8tc_tile<Fmt, seppia::kernels::l2::Evict::none>(
++            tile_ptr, t_lane, sgid, 0ULL, a0, a1, a2, a3, dw0, dm0, dw1, dm1);
++        decode_s8tc_word4<Fmt>(is_hi ? a1 : a0, is_hi ? dw1 : dw0, is_hi ? dm1 : dm0, false, v_lo);
++        decode_s8tc_word4<Fmt>(is_hi ? a3 : a2, is_hi ? dw1 : dw0, is_hi ? dm1 : dm0, true, v_hi);
++    };
++    if (row_map == nullptr ||
++        ((r0 + 8 < max_rows) && (phys1 == phys0 + 8) && ((phys0 & 15) == gid))) {
++        const int src_tile = phys0 >> 4;
++        const uint8_t* tile_ptr =
++            src_tiles + (static_cast<std::size_t>(src_tile) * static_cast<std::size_t>(n_blks) +
++                         static_cast<std::size_t>(blk)) *
++                            k_tb;
++        uint32_t a0 = 0u, a1 = 0u, a2 = 0u, a3 = 0u;
++        float dw0 = 0.0f, dm0 = 0.0f, dw1 = 0.0f, dm1 = 0.0f;
++        seppia::kernels::dense::detail::unpack_s8tc_tile<Fmt, seppia::kernels::l2::Evict::none>(
++            tile_ptr, lane, gid, 0ULL, a0, a1, a2, a3, dw0, dm0, dw1, dm1);
++        if (r0 < max_rows) {
++            decode_s8tc_word4<Fmt>(a0, dw0, dm0, false, v0_lo);
++            decode_s8tc_word4<Fmt>(a2, dw0, dm0, true, v0_hi);
++        }
++        if (r0 + 8 < max_rows) {
++            decode_s8tc_word4<Fmt>(a1, dw1, dm1, false, v1_lo);
++            decode_s8tc_word4<Fmt>(a3, dw1, dm1, true, v1_hi);
++        }
++    } else {
++        if (r0 < max_rows) decode_phys(phys0, v0_lo, v0_hi);
++        if (r0 + 8 < max_rows) decode_phys(phys1, v1_lo, v1_hi);
+     }
+     uint32_t q0 = 0u, q1 = 0u;
+     float d0 = 0.0f, d1 = 0.0f;
+@@ -1942,7 +1973,7 @@ q4_topk_mma_ksplit_kernel(const Q4BlockTile* __restrict__ q4_tiles, int cols, in
+                           int m, int top_k, const int32_t* __restrict__ q8_qs,
+                           const float* __restrict__ q8_d, float* __restrict__ stage_vals,
+                           int32_t* __restrict__ stage_ids, int q4_blocks, int total_chunks,
+-                          uint32_t zero_opaque) {
++                          int skip_at_tile, int skip_delta_tiles, uint32_t zero_opaque) {
+     constexpr int k_groups = 2;
+     constexpr int k_warps_per_grp = 4;
+     constexpr int k_threads = k_groups * k_warps_per_grp * 32;
+@@ -1999,9 +2030,12 @@ q4_topk_mma_ksplit_kernel(const Q4BlockTile* __restrict__ q4_tiles, int cols, in
+         }
+ 
+         if (tile_valid) {
++            const int phys_tile = (skip_at_tile > 0 && tile_idx >= skip_at_tile)
++                                      ? (tile_idx + skip_delta_tiles)
++                                      : tile_idx;
+             const uint64_t wpol = seppia::kernels::l2::policy<seppia::kernels::l2::Evict::first>();
+             const uint8_t* row_base = reinterpret_cast<const uint8_t*>(q4_tiles) +
+-                                      static_cast<std::size_t>(tile_idx) *
++                                      static_cast<std::size_t>(phys_tile) *
+                                           static_cast<std::size_t>(nblocks) * k_q4_tile_bytes;
+             const auto* pairs = reinterpret_cast<const Q4BlockTile2K*>(row_base);
+ #pragma unroll 1
+@@ -4435,16 +4469,17 @@ bool supports_compact_q4_head_base(const weights::Dense& w) noexcept {
+ }
+ 
+ template <weights::DenseFormat Fmt>
+-void launch_repack_row_major_fmt(const weights::Dense& w, int max_rows, Q4BlockTile* dst,
+-                                 dim3 grid, Stream stream) {
+-    repack_row_major_to_q4_tiles_kernel<Fmt><<<grid, 128, 0, stream>>>(w, max_rows, dst);
++void launch_repack_row_major_fmt(const weights::Dense& w, const int32_t* prefix_row_map,
++                                 int max_rows, Q4BlockTile* dst, dim3 grid, Stream stream) {
++    repack_row_major_to_q4_tiles_kernel<Fmt><<<grid, 128, 0, stream>>>(
++        w, prefix_row_map, max_rows, dst);
+ }
+ 
+ template <weights::DenseFormat Fmt>
+-void launch_repack_s8tc_fmt(const weights::Dense& w, int max_rows, Q4BlockTile* dst, dim3 grid,
+-                            Stream stream) {
++void launch_repack_s8tc_fmt(const weights::Dense& w, const int32_t* prefix_row_map, int max_rows,
++                            Q4BlockTile* dst, dim3 grid, Stream stream) {
+     repack_s8tc_to_q4_tiles_kernel<Fmt><<<grid, 128, 0, stream>>>(
+-        static_cast<const uint8_t*>(w.data), max_rows, w.cols, dst);
++        static_cast<const uint8_t*>(w.data), prefix_row_map, max_rows, w.cols, dst);
+ }
+ 
+ template <weights::DenseFormat Fmt>
+@@ -4862,7 +4897,8 @@ void launch_q6k_topk_cpasync(dim3 grid, cudaStream_t stream, const uint8_t* w_by
+     }
+ }
+ 
+-void repack_to_q4_tiles(const weights::Dense& w, int max_rows, void* dst_q4_tiles, Stream stream) {
++void repack_to_q4_tiles(const weights::Dense& w, int max_rows, void* dst_q4_tiles, Stream stream,
++                          const int32_t* prefix_row_map) {
+     SEPPIA_CHECK(w.data != nullptr && dst_q4_tiles != nullptr && supports_compact_q4_head(w) &&
+                      max_rows > 0 && max_rows <= w.rows,
+                  "dflash2::repack_to_q4_tiles: invalid descriptor");
+@@ -4873,50 +4909,50 @@ void repack_to_q4_tiles(const weights::Dense& w, int max_rows, void* dst_q4_tile
+     using F = weights::DenseFormat;
+     if (w.layout == weights::DenseLayout::s8tc_16x32) {
+         switch (w.format) {
+-            case F::q4_0: launch_repack_s8tc_fmt<F::q4_0>(w, max_rows, dst, grid, stream); break;
+-            case F::q5_0: launch_repack_s8tc_fmt<F::q5_0>(w, max_rows, dst, grid, stream); break;
+-            case F::q8_0: launch_repack_s8tc_fmt<F::q8_0>(w, max_rows, dst, grid, stream); break;
+-            case F::q3_k: launch_repack_s8tc_fmt<F::q3_k>(w, max_rows, dst, grid, stream); break;
+-            case F::q4_k: launch_repack_s8tc_fmt<F::q4_k>(w, max_rows, dst, grid, stream); break;
+-            case F::q5_k: launch_repack_s8tc_fmt<F::q5_k>(w, max_rows, dst, grid, stream); break;
+-            case F::q6_k: launch_repack_s8tc_fmt<F::q6_k>(w, max_rows, dst, grid, stream); break;
+-            case F::iq4_nl: launch_repack_s8tc_fmt<F::iq4_nl>(w, max_rows, dst, grid, stream); break;
+-            case F::iq4_xs: launch_repack_s8tc_fmt<F::iq4_xs>(w, max_rows, dst, grid, stream); break;
+-            case F::iq3_xxs: launch_repack_s8tc_fmt<F::iq3_xxs>(w, max_rows, dst, grid, stream); break;
+-            case F::iq3_s: launch_repack_s8tc_fmt<F::iq3_s>(w, max_rows, dst, grid, stream); break;
++            case F::q4_0: launch_repack_s8tc_fmt<F::q4_0>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q5_0: launch_repack_s8tc_fmt<F::q5_0>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q8_0: launch_repack_s8tc_fmt<F::q8_0>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q3_k: launch_repack_s8tc_fmt<F::q3_k>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q4_k: launch_repack_s8tc_fmt<F::q4_k>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q5_k: launch_repack_s8tc_fmt<F::q5_k>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q6_k: launch_repack_s8tc_fmt<F::q6_k>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::iq4_nl: launch_repack_s8tc_fmt<F::iq4_nl>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::iq4_xs: launch_repack_s8tc_fmt<F::iq4_xs>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::iq3_xxs: launch_repack_s8tc_fmt<F::iq3_xxs>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::iq3_s: launch_repack_s8tc_fmt<F::iq3_s>(w, prefix_row_map, max_rows, dst, grid, stream); break;
+             default: SEPPIA_CHECK(false, "dflash2::repack_to_q4_tiles: unsupported s8tc format");
+         }
+     } else {
+         switch (w.format) {
+-            case F::bf16: launch_repack_row_major_fmt<F::bf16>(w, max_rows, dst, grid, stream); break;
+-            case F::fp8: launch_repack_row_major_fmt<F::fp8>(w, max_rows, dst, grid, stream); break;
+-            case F::int8: launch_repack_row_major_fmt<F::int8>(w, max_rows, dst, grid, stream); break;
+-            case F::int4: launch_repack_row_major_fmt<F::int4>(w, max_rows, dst, grid, stream); break;
+-            case F::mxfp8: launch_repack_row_major_fmt<F::mxfp8>(w, max_rows, dst, grid, stream); break;
+-            case F::mxfp8_block32: launch_repack_row_major_fmt<F::mxfp8_block32>(w, max_rows, dst, grid, stream); break;
+-            case F::fp8_block: launch_repack_row_major_fmt<F::fp8_block>(w, max_rows, dst, grid, stream); break;
+-            case F::nvfp4: launch_repack_row_major_fmt<F::nvfp4>(w, max_rows, dst, grid, stream); break;
+-            case F::q4_0: launch_repack_row_major_fmt<F::q4_0>(w, max_rows, dst, grid, stream); break;
+-            case F::q4_1: launch_repack_row_major_fmt<F::q4_1>(w, max_rows, dst, grid, stream); break;
+-            case F::q5_0: launch_repack_row_major_fmt<F::q5_0>(w, max_rows, dst, grid, stream); break;
+-            case F::q5_1: launch_repack_row_major_fmt<F::q5_1>(w, max_rows, dst, grid, stream); break;
+-            case F::q8_0: launch_repack_row_major_fmt<F::q8_0>(w, max_rows, dst, grid, stream); break;
+-            case F::q2_k: launch_repack_row_major_fmt<F::q2_k>(w, max_rows, dst, grid, stream); break;
+-            case F::q3_k: launch_repack_row_major_fmt<F::q3_k>(w, max_rows, dst, grid, stream); break;
+-            case F::q4_k: launch_repack_row_major_fmt<F::q4_k>(w, max_rows, dst, grid, stream); break;
+-            case F::q5_k: launch_repack_row_major_fmt<F::q5_k>(w, max_rows, dst, grid, stream); break;
+-            case F::q6_k: launch_repack_row_major_fmt<F::q6_k>(w, max_rows, dst, grid, stream); break;
+-            case F::iq4_nl: launch_repack_row_major_fmt<F::iq4_nl>(w, max_rows, dst, grid, stream); break;
+-            case F::iq4_xs: launch_repack_row_major_fmt<F::iq4_xs>(w, max_rows, dst, grid, stream); break;
+-            case F::mxfp4: launch_repack_row_major_fmt<F::mxfp4>(w, max_rows, dst, grid, stream); break;
+-            case F::q2_0: launch_repack_row_major_fmt<F::q2_0>(w, max_rows, dst, grid, stream); break;
+-            case F::iq1_s: launch_repack_row_major_fmt<F::iq1_s>(w, max_rows, dst, grid, stream); break;
+-            case F::iq1_m: launch_repack_row_major_fmt<F::iq1_m>(w, max_rows, dst, grid, stream); break;
+-            case F::iq2_xxs: launch_repack_row_major_fmt<F::iq2_xxs>(w, max_rows, dst, grid, stream); break;
+-            case F::iq2_xs: launch_repack_row_major_fmt<F::iq2_xs>(w, max_rows, dst, grid, stream); break;
+-            case F::iq2_s: launch_repack_row_major_fmt<F::iq2_s>(w, max_rows, dst, grid, stream); break;
+-            case F::iq3_xxs: launch_repack_row_major_fmt<F::iq3_xxs>(w, max_rows, dst, grid, stream); break;
+-            case F::iq3_s: launch_repack_row_major_fmt<F::iq3_s>(w, max_rows, dst, grid, stream); break;
++            case F::bf16: launch_repack_row_major_fmt<F::bf16>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::fp8: launch_repack_row_major_fmt<F::fp8>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::int8: launch_repack_row_major_fmt<F::int8>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::int4: launch_repack_row_major_fmt<F::int4>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::mxfp8: launch_repack_row_major_fmt<F::mxfp8>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::mxfp8_block32: launch_repack_row_major_fmt<F::mxfp8_block32>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::fp8_block: launch_repack_row_major_fmt<F::fp8_block>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::nvfp4: launch_repack_row_major_fmt<F::nvfp4>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q4_0: launch_repack_row_major_fmt<F::q4_0>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q4_1: launch_repack_row_major_fmt<F::q4_1>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q5_0: launch_repack_row_major_fmt<F::q5_0>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q5_1: launch_repack_row_major_fmt<F::q5_1>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q8_0: launch_repack_row_major_fmt<F::q8_0>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q2_k: launch_repack_row_major_fmt<F::q2_k>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q3_k: launch_repack_row_major_fmt<F::q3_k>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q4_k: launch_repack_row_major_fmt<F::q4_k>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q5_k: launch_repack_row_major_fmt<F::q5_k>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q6_k: launch_repack_row_major_fmt<F::q6_k>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::iq4_nl: launch_repack_row_major_fmt<F::iq4_nl>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::iq4_xs: launch_repack_row_major_fmt<F::iq4_xs>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::mxfp4: launch_repack_row_major_fmt<F::mxfp4>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::q2_0: launch_repack_row_major_fmt<F::q2_0>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::iq1_s: launch_repack_row_major_fmt<F::iq1_s>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::iq1_m: launch_repack_row_major_fmt<F::iq1_m>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::iq2_xxs: launch_repack_row_major_fmt<F::iq2_xxs>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::iq2_xs: launch_repack_row_major_fmt<F::iq2_xs>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::iq2_s: launch_repack_row_major_fmt<F::iq2_s>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::iq3_xxs: launch_repack_row_major_fmt<F::iq3_xxs>(w, prefix_row_map, max_rows, dst, grid, stream); break;
++            case F::iq3_s: launch_repack_row_major_fmt<F::iq3_s>(w, prefix_row_map, max_rows, dst, grid, stream); break;
+             default: SEPPIA_CHECK(false, "dflash2::repack_to_q4_tiles: unsupported row_major format");
+         }
+     }
+@@ -4953,12 +4989,14 @@ int pick_q4_wave_blocks(int prefix_vocab, int q4_blocks, int warps) noexcept {
+ template <int MB>
+ void launch_q4_topk_ksplit(const Q4BlockTile* q4_tiles, int k, int prefix_vocab, int m, int top_k,
+                            const int32_t* q8_qs_ws, const float* q8_d_ws, float* stage_vals,
+-                           int32_t* stage_ids, int q4_blocks, int total_chunks, Stream stream) {
++                           int32_t* stage_ids, int q4_blocks, int total_chunks, int skip_at_tile,
++                           int skip_delta_tiles, Stream stream) {
+     const int active_blocks = pick_q4_wave_blocks(prefix_vocab, q4_blocks, 2);
+     CUDA_CHECK(pdl_launch(q4_topk_mma_ksplit_kernel<MB>,
+                           dim3(static_cast<unsigned>(active_blocks)), dim3(256), 0, stream,
+                           pdl_device_enabled(), q4_tiles, k, prefix_vocab, m, top_k, q8_qs_ws,
+-                          q8_d_ws, stage_vals, stage_ids, q4_blocks, total_chunks, 0u));
++                          q8_d_ws, stage_vals, stage_ids, q4_blocks, total_chunks, skip_at_tile,
++                          skip_delta_tiles, 0u));
+ }
+ 
+ template <int MM>
+@@ -4994,14 +5032,16 @@ void prewarm_topk_attributes() {
+ 
+ void q4_lm_head_topk(const __nv_bfloat16* x, int m, int k, const void* q4_tiles, int prefix_vocab,
+                      const weights::Dense& hot_w, int total_vocab, int top_k, int32_t* q8_qs_ws,
+-                     float* q8_d_ws, float* stage_vals, int32_t* stage_ids, Stream stream) {
++                     float* q8_d_ws, float* stage_vals, int32_t* stage_ids, Stream stream,
++                     int skip_at_tile, int skip_delta_tiles) {
+     if (m <= 0) return;
+     SEPPIA_CHECK(x != nullptr && q4_tiles != nullptr && hot_w.data != nullptr &&
+                      q8_qs_ws != nullptr && q8_d_ws != nullptr && stage_vals != nullptr &&
+                      stage_ids != nullptr,
+                  "dflash2::q4_lm_head_topk: null pointer");
+     SEPPIA_CHECK(supports_q4_lm_head_topk(hot_w, m, top_k) && k == hot_w.cols &&
+-                     prefix_vocab > 0 && prefix_vocab <= total_vocab && total_vocab <= hot_w.rows,
++                     prefix_vocab > 0 && prefix_vocab <= total_vocab && total_vocab <= hot_w.rows &&
++                     skip_at_tile >= 0 && skip_delta_tiles >= 0,
+                  "dflash2::q4_lm_head_topk: invalid shape");
+     const int nblocks = k >> 5;
+     const bool pdl = pdl_device_enabled();
+@@ -5021,16 +5061,20 @@ void q4_lm_head_topk(const __nv_bfloat16* x, int m, int k, const void* q4_tiles,
+                               pdl, x_p, chunk, k, nblocks, qs_p, d_p, 0u));
+         if (chunk <= 8) {
+             launch_q4_topk_ksplit<1>(tiles, k, prefix_vocab, chunk, top_k, qs_p, d_p, sv_p, si_p,
+-                                     q4_blocks, total_chunks, stream);
++                                     q4_blocks, total_chunks, skip_at_tile, skip_delta_tiles,
++                                     stream);
+         } else if (chunk <= 16) {
+             launch_q4_topk_ksplit<2>(tiles, k, prefix_vocab, chunk, top_k, qs_p, d_p, sv_p, si_p,
+-                                     q4_blocks, total_chunks, stream);
++                                     q4_blocks, total_chunks, skip_at_tile, skip_delta_tiles,
++                                     stream);
+         } else if (chunk <= 24) {
+             launch_q4_topk_ksplit<3>(tiles, k, prefix_vocab, chunk, top_k, qs_p, d_p, sv_p, si_p,
+-                                     q4_blocks, total_chunks, stream);
++                                     q4_blocks, total_chunks, skip_at_tile, skip_delta_tiles,
++                                     stream);
+         } else {
+             launch_q4_topk_ksplit<4>(tiles, k, prefix_vocab, chunk, top_k, qs_p, d_p, sv_p, si_p,
+-                                     q4_blocks, total_chunks, stream);
++                                     q4_blocks, total_chunks, skip_at_tile, skip_delta_tiles,
++                                     stream);
+         }
+         launch_q4_hot_tail(x_p, chunk, prefix_vocab, hot_w, total_vocab, top_k, q4_blocks,
+                            hot_blocks, total_chunks, sv_p, si_p, stream);
+diff --git a/src/models/common/dflash2_slots.cpp b/src/models/common/dflash2_slots.cpp
+index 124c9b4..0a1ddd9 100644
+--- a/src/models/common/dflash2_slots.cpp
++++ b/src/models/common/dflash2_slots.cpp
+@@ -49,6 +49,7 @@ draft::SlotCaps DFlash2::slot_caps() const noexcept {
+     caps.max_neural_slots = slots_initialized_ ? slot_count_ : k_max_batch_draft_slots;
+     caps.max_suffix_slots = 0;
+     caps.neural_slot_bytes = kv_ring_bytes_;
++    caps.neural_checkpoint_bytes = kv_ring_bytes_;
+     return caps;
+ }
+ 
+@@ -335,6 +336,52 @@ void DFlash2::reset_slot(int32_t slot_id, Stream stream) {
+     extra_kv_rings_[static_cast<std::size_t>(slot_id - 1)].zero_async(stream);
+ }
+ 
++void DFlash2::init_slot_checkpoints(int count) {
++    const auto n = static_cast<std::size_t>(std::max(0, count));
++    slot_checkpoint_rings_ = n > 0 ? cuda::DeviceBuffer(n * kv_ring_bytes_) : cuda::DeviceBuffer{};
++    slot_checkpoints_.assign(n, {});
++}
++
++void DFlash2::save_slot_checkpoint(int32_t id, int32_t slot_id, int prefix_tokens, Stream stream) {
++    const auto index = static_cast<std::size_t>(id);
++    if (index >= slot_checkpoints_.size()) return;
++    SlotCheckpoint& saved = slot_checkpoints_[index];
++    saved.prefix_tokens = 0;
++    if (prefix_tokens <= 0 || slot_id < 0 || slot_id >= slot_count_ ||
++        (slot_id == 0 && length_ != prefix_tokens)) {
++        return;
++    }
++
++    last_stream_ = stream;
++    auto* dst = static_cast<std::byte*>(slot_checkpoint_rings_.data()) + index * kv_ring_bytes_;
++    CUDA_CHECK(cudaMemcpyAsync(dst, slot_ring_base(slot_id), kv_ring_bytes_,
++                               cudaMemcpyDeviceToDevice, stream));
++    saved.has_solo_shortlist = slot_id == 0 && num_tiers_ > 1;
++    if (saved.has_solo_shortlist) saved.shortlist = shortlist_state();
++    saved.prefix_tokens = prefix_tokens;
++}
++
++bool DFlash2::restore_slot_checkpoint(int32_t id, int32_t slot_id, int prefix_tokens, Stream stream) {
++    const auto index = static_cast<std::size_t>(id);
++    if (index >= slot_checkpoints_.size() || prefix_tokens <= 0 ||
++        slot_id < 0 || slot_id >= slot_count_) {
++        return false;
++    }
++    const SlotCheckpoint& saved = slot_checkpoints_[index];
++    if (saved.prefix_tokens != prefix_tokens) return false;
++
++    last_stream_ = stream;
++    const auto* src = static_cast<const std::byte*>(slot_checkpoint_rings_.data()) +
++                      index * kv_ring_bytes_;
++    CUDA_CHECK(cudaMemcpyAsync(slot_ring_base(slot_id), src, kv_ring_bytes_,
++                               cudaMemcpyDeviceToDevice, stream));
++    if (slot_id == 0) {
++        length_ = prefix_tokens;
++        if (saved.has_solo_shortlist) restore_shortlist_state(saved.shortlist);
++    }
++    return true;
++}
++
+ void DFlash2::retain_slot_prefix(int32_t slot_id, int prefix_tokens, Stream stream) {
+     last_stream_ = stream;
+     if (slot_id == 0) length_ = std::max(0, prefix_tokens);
+diff --git a/src/models/common/model.h b/src/models/common/model.h
+index ea7c870..21a4648 100644
+--- a/src/models/common/model.h
++++ b/src/models/common/model.h
+@@ -37,7 +37,7 @@ enum class ArchFamily : uint8_t {
+     deepseek,
+ };
+ 
+-inline constexpr auto k_arch_family_names = std::to_array<std::pair<std::string_view, ArchFamily>>({
++inline constexpr auto k_arch_family_names = std::array<std::pair<std::string_view, ArchFamily>, 7>{{
+     {"unknown", ArchFamily::unknown},
+     {"inkling2", ArchFamily::inkling2},
+     {"qwen3", ArchFamily::qwen3},
+@@ -45,7 +45,7 @@ inline constexpr auto k_arch_family_names = std::to_array<std::pair<std::string_
+     {"llama", ArchFamily::llama},
+     {"gemma", ArchFamily::gemma},
+     {"deepseek", ArchFamily::deepseek},
+-});
++}};
+ 
+ constexpr std::string_view name_of(ArchFamily family) noexcept {
+     return lookup_name(k_arch_family_names, family);
+diff --git a/src/models/common/spec_helpers.h b/src/models/common/spec_helpers.h
+index 24a832e..ada24e8 100644
+--- a/src/models/common/spec_helpers.h
++++ b/src/models/common/spec_helpers.h
+@@ -333,6 +333,20 @@ class SuffixHybridMixin : public Base {
+         suffix_pool_.reset_slot(slot_id);
+     }
+ 
++    void init_slot_checkpoints(int count) override {
++        inner_.init_slot_checkpoints(count);
++    }
++
++    void save_slot_checkpoint(int32_t id, int32_t slot_id, int prefix_tokens,
++                              Stream stream) override {
++        inner_.save_slot_checkpoint(id, slot_id, prefix_tokens, stream);
++    }
++
++    bool restore_slot_checkpoint(int32_t id, int32_t slot_id, int prefix_tokens,
++                                 Stream stream) override {
++        return inner_.restore_slot_checkpoint(id, slot_id, prefix_tokens, stream);
++    }
++
+     void retain_slot_prefix(int32_t slot_id, int prefix_tokens, Stream stream) override {
+         inner_.retain_slot_prefix(slot_id, prefix_tokens, stream);
+     }
+diff --git a/src/models/qwen4/forward.cpp b/src/models/qwen4/forward.cpp
+index 7b0fecd..2100f26 100644
+--- a/src/models/qwen4/forward.cpp
++++ b/src/models/qwen4/forward.cpp
+@@ -3299,6 +3299,9 @@ model::GraphCaptureResult Qwen4Runtime::run_step_graph(const StepGraphKey& key,
+ 
+     model::GraphCaptureResult replay{};
+     if (allow_graph && graphs_enabled_) {
++        SEPPIA_CHECK(!state_->has_ple || weights_->ple_uva_dev_ptr != nullptr ||
++                         state_->ple_active_slot == 0,
++                     "qwen4: captured PLE step requires staging slot zero");
+         replay = model::capture_or_replay(step_graphs_, key, s, emit_body);
+         if (replay.status == model::GraphReplay::fallback) emit_body();
+         model::record_graph_result(metric, replay);
+diff --git a/src/models/qwen4/kernels/ops.cu b/src/models/qwen4/kernels/ops.cu
+index 0cbd048..4a05b4d 100644
+--- a/src/models/qwen4/kernels/ops.cu
++++ b/src/models/qwen4/kernels/ops.cu
+@@ -1,3 +1,4 @@
++#include "models/qwen4/ple_hash.h"
+ #include "models/qwen4/kernels.h"
+ 
+ #include "core/cuda_check.h"
+@@ -1958,44 +1959,9 @@ __device__ __forceinline__ uint64_t ple_hash_row_id(const PleDeviceParams& p,
+                                                     const int32_t* __restrict__ prev_tokens,
+                                                     const int8_t* __restrict__ tree_parent,
+                                                     int tok_idx, int head) {
+-    const int n_gram = p.ngram_size;
+-    const int n_prev = n_gram - 1;
+-    const int target_n = (head / p.heads_per_ngram) + 2;
+-    const int32_t eos = p.eos_token_id;
+-    const int32_t cur = tokens[tok_idx];
+-    const uint64_t c0 = static_cast<uint64_t>(
+-        cur >= 0 ? static_cast<int64_t>(cur) : static_cast<int64_t>(p.fallback_token_id));
+-    uint64_t mixed = c0 * p.multipliers[0];
+-    bool cut = false;
+-    int node = tok_idx;
+-    int prev_back = 0;
+-    for (int s = 1; s < target_n; ++s) {
+-        int32_t t = -1;
+-        if (!cut) {
+-            if (node >= 0) {
+-                node = (tree_parent != nullptr) ? static_cast<int>(tree_parent[node]) : (node - 1);
+-            }
+-            if (node >= 0) {
+-                t = tokens[node];
+-            } else {
+-                ++prev_back;
+-                const int pi = n_prev - prev_back;
+-                if (pi >= 0 && prev_tokens != nullptr) {
+-                    t = prev_tokens[pi];
+-                }
+-            }
+-        }
+-        int64_t cs = eos;
+-        if (cut || t < 0 || t == eos) {
+-            cut = true;
+-            cs = eos;
+-        } else {
+-            cs = static_cast<int64_t>(t);
+-        }
+-        mixed ^= static_cast<uint64_t>(cs) * p.multipliers[s];
+-    }
+-    return (mixed % static_cast<uint64_t>(p.head_vocab_sizes[head])) +
+-           static_cast<uint64_t>(p.head_offsets[head]);
++    const int n_prev = prev_tokens != nullptr ? p.ngram_size - 1 : 0;
++    return ple_hash_row(p, p.fallback_token_id, tokens, prev_tokens, n_prev, tree_parent, tok_idx,
++                        head);
+ }
+ 
+ constexpr int k_ple_uva_warps = 4;
+diff --git a/src/models/qwen4/kernels/slots.cu b/src/models/qwen4/kernels/slots.cu
+index 048cbdb..42d6808 100644
+--- a/src/models/qwen4/kernels/slots.cu
++++ b/src/models/qwen4/kernels/slots.cu
+@@ -1,3 +1,4 @@
++#include "models/qwen4/ple_hash.h"
+ #include "models/qwen4/kernels.h"
+ 
+ #include "core/check.h"
+@@ -283,45 +284,10 @@ __device__ __forceinline__ uint64_t ple_hash_slot_row(const PleDeviceParams& p,
+                                                       const int32_t* __restrict__ prev_tokens,
+                                                       const int8_t* __restrict__ tree_parent,
+                                                       int row0, int dt, int head) {
+-    const int n_prev = p.ngram_size - 1;
+-    const int target_n = (head / p.heads_per_ngram) + 2;
+-    const int32_t eos = p.eos_token_id;
+-    const int32_t cur = tokens[row0 + dt];
+-    const uint64_t c0 = static_cast<uint64_t>(
+-        cur >= 0 ? static_cast<int64_t>(cur) : static_cast<int64_t>(p.fallback_token_id));
+-    uint64_t mixed = c0 * p.multipliers[0];
+-    bool cut = false;
+-    int node = dt;
+-    int prev_back = 0;
+-    for (int s = 1; s < target_n; ++s) {
+-        int32_t t = -1;
+-        if (!cut) {
+-            if (node >= 0) {
+-                node = (tree_parent != nullptr && node < kernels::k_max_tree_nodes)
+-                           ? static_cast<int>(tree_parent[node])
+-                           : (node - 1);
+-            }
+-            if (node >= 0) {
+-                t = tokens[row0 + node];
+-            } else {
+-                ++prev_back;
+-                const int pi = n_prev - prev_back;
+-                if (pi >= 0 && prev_tokens != nullptr) {
+-                    t = prev_tokens[pi];
+-                }
+-            }
+-        }
+-        int64_t cs = eos;
+-        if (cut || t < 0 || t == eos) {
+-            cut = true;
+-            cs = eos;
+-        } else {
+-            cs = static_cast<int64_t>(t);
+-        }
+-        mixed ^= static_cast<uint64_t>(cs) * p.multipliers[s];
+-    }
+-    return (mixed % static_cast<uint64_t>(p.head_vocab_sizes[head])) +
+-           static_cast<uint64_t>(p.head_offsets[head]);
++    const int n_prev = prev_tokens != nullptr ? p.ngram_size - 1 : 0;
++    const int8_t* parents = dt < kernels::k_max_tree_nodes ? tree_parent : nullptr;
++    return ple_hash_row(p, p.fallback_token_id, tokens + row0, prev_tokens, n_prev, parents, dt,
++                        head);
+ }
+ 
+ template <weights::Storage k_fmt>
+diff --git a/src/models/qwen4/ple.cpp b/src/models/qwen4/ple.cpp
+index e841751..8590a62 100644
+--- a/src/models/qwen4/ple.cpp
++++ b/src/models/qwen4/ple.cpp
+@@ -1,5 +1,6 @@
+ #include "core/os.h"
+ #include "models/qwen4/ple.h"
++#include "models/qwen4/ple_hash.h"
+ 
+ #include "core/check.h"
+ #include "core/gguf.h"
+@@ -178,54 +179,9 @@ PleParams PleParams::from_bundle(const ModelConfig& cfg, const checkpoint::Bundl
+ 
+ void hash_tokens(const PleParams& params, std::span<const int32_t> tokens,
+                  std::span<const int32_t> prev_tokens, std::span<int32_t> out_rows) noexcept {
+-    const int n_tokens = static_cast<int>(tokens.size());
+-    const int n_gram = params.ngram_size;
+-    const int n_heads = params.n_heads;
+-    const int per_gram = params.heads_per_ngram;
+-    const int32_t eos = params.eos_token_id;
+-    const int32_t fallback_tok = params.image_token_id != 0 ? params.image_token_id : eos;
+-    const int n_prev = static_cast<int>(prev_tokens.size());
+-
+-    for (int i = 0; i < n_tokens; ++i) {
+-        std::array<int64_t, k_max_ple_ngram> ctx{};
+-        const int32_t cur = tokens[static_cast<std::size_t>(i)];
+-        ctx[0] = cur >= 0 ? static_cast<int64_t>(cur) : static_cast<int64_t>(fallback_tok);
+-
+-        bool cut = false;
+-        for (int s = 1; s < n_gram; ++s) {
+-            int32_t t = -1;
+-            if (!cut) {
+-                if (i >= s) {
+-                    t = tokens[static_cast<std::size_t>(i - s)];
+-                } else {
+-                    const int prev_idx = n_prev - (s - i);
+-                    if (prev_idx >= 0 && prev_idx < n_prev) {
+-                        t = prev_tokens[static_cast<std::size_t>(prev_idx)];
+-                    }
+-                }
+-            }
+-            if (cut || t < 0 || t == eos) {
+-                cut = true;
+-                ctx[static_cast<std::size_t>(s)] = eos;
+-            } else {
+-                ctx[static_cast<std::size_t>(s)] = t;
+-            }
+-        }
+-
+-        uint64_t mixed = static_cast<uint64_t>(ctx[0]) * params.multipliers[0];
+-        for (int n = 2; n <= n_gram; ++n) {
+-            mixed ^= static_cast<uint64_t>(ctx[static_cast<std::size_t>(n - 1)]) *
+-                     params.multipliers[static_cast<std::size_t>(n - 1)];
+-            const int base = (n - 2) * per_gram;
+-            for (int g = 0; g < per_gram; ++g) {
+-                const int h = base + g;
+-                const uint64_t row =
+-                    (mixed % params.head_vocab_sizes[static_cast<std::size_t>(h)]) +
+-                    params.head_offsets[static_cast<std::size_t>(h)];
+-                out_rows[static_cast<std::size_t>(i * n_heads + h)] = static_cast<int32_t>(row);
+-            }
+-        }
+-    }
++    const int32_t fallback = params.image_token_id != 0 ? params.image_token_id : params.eos_token_id;
++    ple_hash_rows(params, fallback, tokens.data(), static_cast<int>(tokens.size()), nullptr,
++                  prev_tokens.data(), static_cast<int>(prev_tokens.size()), out_rows.data());
+ }
+ 
+ std::size_t storage_row_bytes(weights::Storage storage, int cols) {
+diff --git a/src/models/qwen4/ple_hash.h b/src/models/qwen4/ple_hash.h
+new file mode 100644
+index 0000000..7a8784d
+--- /dev/null
++++ b/src/models/qwen4/ple_hash.h
+@@ -0,0 +1,85 @@
++#pragma once
++
++#include <cstddef>
++#include <cstdint>
++
++#if defined(__CUDACC__)
++#define SEPPIA_PLE_HD __host__ __device__ __forceinline__
++#else
++#define SEPPIA_PLE_HD inline
++#endif
++
++namespace seppia::models::qwen4 {
++
++SEPPIA_PLE_HD int ple_prev_node(const int8_t* parents, int node) noexcept {
++    if (parents == nullptr) return node - 1;
++    const int p = static_cast<int>(parents[node]);
++    return (p >= 0 && p < node) ? p : -1;
++}
++
++struct PleHashHistory {
++    int node;
++    int prev_idx;
++    bool cut = false;
++
++    SEPPIA_PLE_HD int32_t next(const int32_t* tokens, const int32_t* prev_tokens,
++                             const int8_t* parents, int32_t eos) noexcept {
++        int32_t t = -1;
++        if (!cut) {
++            if (node >= 0) node = ple_prev_node(parents, node);
++            if (node >= 0) {
++                t = tokens[node];
++            } else if (prev_idx > 0) {
++                t = prev_tokens[--prev_idx];
++            }
++            cut = t < 0 || t == eos;
++        }
++        return cut ? eos : t;
++    }
++};
++
++SEPPIA_PLE_HD uint64_t ple_seed_hash(int32_t token, int32_t fallback_tok,
++                                    uint64_t multiplier) noexcept {
++    return static_cast<uint64_t>(token >= 0 ? token : fallback_tok) * multiplier;
++}
++
++SEPPIA_PLE_HD uint64_t ple_row_id(uint64_t mixed, uint32_t vocab_size, uint32_t offset) noexcept {
++    return (mixed % static_cast<uint64_t>(vocab_size)) + static_cast<uint64_t>(offset);
++}
++
++template <class Params>
++SEPPIA_PLE_HD uint64_t ple_hash_row(const Params& p, int32_t fallback_tok,
++                                    const int32_t* tokens, const int32_t* prev_tokens, int n_prev,
++                                    const int8_t* parents, int tok_idx, int head) noexcept {
++    const int ngram_order = (head / p.heads_per_ngram) + 2;
++    PleHashHistory history{tok_idx, n_prev};
++    uint64_t mixed = ple_seed_hash(tokens[tok_idx], fallback_tok, p.multipliers[0]);
++    for (int s = 1; s < ngram_order; ++s) {
++        const auto token = history.next(tokens, prev_tokens, parents, p.eos_token_id);
++        mixed ^= static_cast<uint64_t>(token) * p.multipliers[static_cast<std::size_t>(s)];
++    }
++    const auto h = static_cast<std::size_t>(head);
++    return ple_row_id(mixed, p.head_vocab_sizes[h], p.head_offsets[h]);
++}
++
++template <class Params>
++inline void ple_hash_rows(const Params& p, int32_t fallback_tok, const int32_t* tokens,
++                          int n_tokens, const int8_t* parents, const int32_t* prev_tokens,
++                          int n_prev, int32_t* out_rows) noexcept {
++    for (int i = 0; i < n_tokens; ++i) {
++        int32_t* row = out_rows + static_cast<std::size_t>(i) * p.n_heads;
++        PleHashHistory history{i, n_prev};
++        uint64_t mixed = ple_seed_hash(tokens[i], fallback_tok, p.multipliers[0]);
++        std::size_t head = 0;
++        for (int s = 1; s < p.ngram_size; ++s) {
++            const auto token = history.next(tokens, prev_tokens, parents, p.eos_token_id);
++            mixed ^= static_cast<uint64_t>(token) * p.multipliers[static_cast<std::size_t>(s)];
++            for (int g = 0; g < p.heads_per_ngram; ++g, ++head) {
++                row[head] = static_cast<int32_t>(
++                    ple_row_id(mixed, p.head_vocab_sizes[head], p.head_offsets[head]));
++            }
++        }
++    }
++}
++
++}  // namespace seppia::models::qwen4
+diff --git a/src/models/qwen4/spec.cpp b/src/models/qwen4/spec.cpp
+index 75f5f47..e15f4a1 100644
+--- a/src/models/qwen4/spec.cpp
++++ b/src/models/qwen4/spec.cpp
+@@ -107,7 +107,7 @@ const float* Qwen4Runtime::run_step(int m) {
+         static_cast<uint8_t>(m), StepHeadKind::dense_logits, StepKind::linear_decode,
+         current_step_flags(slot0_block_table() != nullptr, wants_sparse_qsa(state_->cur_pos + m)),
+         1};
+-    (void)run_step_graph(key, !state_->has_ple || ple_uva);
++    (void)run_step_graph(key, true);
+     if (state_->has_ple && !ple_uva) {
+         state_->ple_consumed_event[0].record(stream_.get());
+         state_->ple_dev_in_use[0] = true;
+@@ -146,7 +146,7 @@ void Qwen4Runtime::run_greedy_step1() {
+         StepKind::linear_decode,
+         current_step_flags(slot0_block_table() != nullptr, wants_sparse_qsa(state_->cur_pos + 1)),
+         1};
+-    (void)run_step_graph(key, !state_->has_ple || ple_uva);
++    (void)run_step_graph(key, true);
+     if (!fast_greedy) {
+         nn::Ctx c = nn::Ctx::over(state_->decode_scratch.data(),
+                                   state_->decode_scratch.capacity_bytes(), stream_.get());
+@@ -759,7 +759,7 @@ SpecStats Qwen4Runtime::run_spec_decode(
+                         current_step_flags(paged_slot0, wants_sparse_qsa(round_pos + 1), false),
+                         1,
+                     };
+-                    (void)run_step_graph(key, !state_->has_ple || ple_uva);
++                    (void)run_step_graph(key, true);
+                     if (use_fast_greedy) {
+                         cuda::sync_download(stream_.get());
+                         state_->step_in_in_flight = false;
+@@ -876,7 +876,7 @@ SpecStats Qwen4Runtime::run_spec_decode(
+             const auto verify_t0 = std::chrono::steady_clock::now();
+             const model::GraphCaptureResult replay = run_step_graph(
+                 StepGraphKey{bucket_rows, head_kind, StepKind::solo_verify_only, step_flags, 1},
+-                !state_->has_ple || ple_uva);
++                true);
+             if (overlap_ctx_proj && drafter_ != nullptr && state_->dev_taps != nullptr) {
+                 drafter_->note_context_preprojected(state_->dev_taps, exec_rows);
+             }
+@@ -992,6 +992,8 @@ SpecStats Qwen4Runtime::run_spec_decode(
+         for (int i = 0; i < accepted; ++i) {
+             committed[static_cast<std::size_t>(i)] = batch_tokens[static_cast<std::size_t>(i + 1)];
+         }
++        SEPPIA_CHECK(next_tok >= 0 && next_tok < model_.vocab_size,
++                     "qwen4: speculative verifier returned an invalid token");
+         committed[static_cast<std::size_t>(accepted)] = next_tok;
+         validate_sampled_tokens(
+             std::span<const int32_t>(committed.data(), static_cast<std::size_t>(accepted + 1)),
+diff --git a/src/models/qwen4/state.cpp b/src/models/qwen4/state.cpp
+index 8f1f1a1..d3ddc92 100644
+--- a/src/models/qwen4/state.cpp
++++ b/src/models/qwen4/state.cpp
+@@ -151,13 +151,12 @@ BatchSpec Qwen4Runtime::batch_spec() const noexcept {
+         s.packed_prefill_cap_tokens = std::min(prefill_chunk_cap(), state_->prefill_tok_ring_cap);
+     }
+     s.has_offloaded_experts = (weights_ != nullptr && weights_->moe_host_layers > 0);
+-    s.supports_device_drafts = (weights_ != nullptr && !weights_->embed_on_host);
++    s.supports_device_drafts = weights_ != nullptr && !weights_->embed_on_host &&
++                               (!state_->has_ple || weights_->ple_uva_dev_ptr != nullptr);
+     const int gdn_hd = model_.gdn_head_dim > 0 ? model_.gdn_head_dim : k_gdn_head_dim;
+     const int gdn_ck = model_.gdn_conv_k > 0 ? model_.gdn_conv_k : k_gdn_conv_k;
+     s.supports_batch_trees =
+-        s.supports_device_drafts &&
+-        (!state_->has_ple || weights_->ple_uva_dev_ptr != nullptr) &&
+-        (state_->num_gdn == 0 || (gdn_hd == 128 && gdn_ck == 4));
++        s.supports_device_drafts && (state_->num_gdn == 0 || (gdn_hd == 128 && gdn_ck == 4));
+     return s;
+ }
+ 
+diff --git a/src/serve/history.cpp b/src/serve/history.cpp
+index 3b62cb3..9885c67 100644
+--- a/src/serve/history.cpp
++++ b/src/serve/history.cpp
+@@ -225,7 +225,8 @@ Json stats_json(const LiveStats& s, const SchedulerStats& q,
+           {"bytes", s.kv_bytes},
+           {"vmm_committed_bytes", s.kv_vmm_committed_bytes},
+           {"vmm_reserved_bytes", s.kv_vmm_reserved_bytes},
+-          {"used_tokens", s.used_ctx_tokens},
++          {"used_tokens", q.active ? q.active->prompt_tokens + q.active->generated_tokens
++                                   : s.used_ctx_tokens},
+           {"max_tokens", s.max_ctx_tokens}}},
+         {"prefill_chunk_tokens", s.prefill_chunk_tokens},
+         {"drafter",
+@@ -248,6 +249,17 @@ Json stats_json(const LiveStats& s, const SchedulerStats& q,
+          {{"running", q.running},
+           {"waiting", q.waiting},
+           {"max_queue", q.max_queue}}},
++        {"active_job",
++         q.active
++             ? Json{{"phase", q.active->phase},
++                    {"prompt_tokens", q.active->prompt_tokens},
++                    {"reused_tokens", q.active->reused_tokens},
++                    {"generated_tokens", q.active->generated_tokens},
++                    {"prefill_s", std::max(0.0, q.active->elapsed_s - q.active->queue_wait_s -
++                                                   q.active->decode_s)},
++                    {"decode_s", q.active->decode_s},
++                    {"decode_tok_s", q.active->tok_s}}
++             : Json()},
+         {"last_request",
+          {{"prompt_tokens", safe_prompt},
+           {"reused_tokens", safe_reused},
+diff --git a/src/tier/make.cpp b/src/tier/make.cpp
+index e2abfe1..51d5c4d 100644
+--- a/src/tier/make.cpp
++++ b/src/tier/make.cpp
+@@ -211,6 +211,11 @@ std::unique_ptr<Store> make(const Settings& settings, const Fingerprint& fingerp
+         return open_host(std::move(pinned), make_disk_tier());
+     }
+     if (settings.host_mode != HostMode::auto_size) return make_disk_tier();
++    if (cuda::is_integrated()) {
++        log::info("auto host KV parking disabled: integrated GPU shares host RAM (unified "
++                  "memory); use --kv-host-budget to force a pinned host tier");
++        return make_disk_tier();
++    }
+ 
+     const std::size_t page_bytes = os::page_size_bytes();
+     const std::size_t initial_budget_bytes = detail::resolve_auto_host_budget(
+diff --git a/tests/cpu/engine_loop.cpp b/tests/cpu/engine_loop.cpp
+index 0bd9c86..dce1226 100644
+--- a/tests/cpu/engine_loop.cpp
++++ b/tests/cpu/engine_loop.cpp
+@@ -23,8 +23,9 @@ using namespace seppia;
+ 
+ class FakeBatchRuntime final : public models::ModelRuntime {
+   public:
+-    explicit FakeBatchRuntime(models::BatchSpec spec, int max_ctx = 4096)
+-        : spec_(spec), max_ctx_(max_ctx) {
++    explicit FakeBatchRuntime(models::BatchSpec spec, int max_ctx = 4096,
++                              kv::Format format = kv::Format::fp8)
++        : spec_(spec), max_ctx_(max_ctx), format_(format) {
+         cfg_ = ModelConfig::inkling2_mini();
+         cfg_.vocab_size = 1024;
+     }
+@@ -39,7 +40,7 @@ class FakeBatchRuntime final : public models::ModelRuntime {
+     std::string_view family_name() const noexcept override { return "fake_batch"; }
+     int vocab_size() const noexcept override { return cfg_.vocab_size; }
+     int max_ctx_tokens() const noexcept override { return max_ctx_; }
+-    kv::Format kv_format() const noexcept override { return kv::Format::fp8; }
++    kv::Format kv_format() const noexcept override { return format_; }
+     bool has_vision() const noexcept override { return has_vision_override; }
+     image::GridSpec vision_grid() const noexcept override {
+         return has_vision_override ? image::GridSpec{.tile_px = 32} : image::GridSpec{};
+@@ -352,6 +353,7 @@ class FakeBatchRuntime final : public models::ModelRuntime {
+     weights::Policy policy_{};
+     models::BatchSpec spec_{};
+     int max_ctx_ = 4096;
++    kv::Format format_;
+     draft::Drafter* drafter_ = nullptr;
+     std::array<int, 2> widths_{1, 4};
+     std::vector<SlotState> slot_state_;
+@@ -375,6 +377,12 @@ class FakeMultiSlotDrafter final : public draft::Drafter {
+         last_suffix_slots = suffix_slots;
+         tags_.assign(static_cast<std::size_t>(std::max(1, neural_slots)), 0);
+     }
++    void save_slot_checkpoint(int32_t id, int32_t slot, int prefix_tokens, Stream) override {
++        if (on_checkpoint_save) on_checkpoint_save(id, slot, prefix_tokens);
++    }
++    bool restore_slot_checkpoint(int32_t id, int32_t slot, int prefix_tokens, Stream) override {
++        return on_checkpoint_restore && on_checkpoint_restore(id, slot, prefix_tokens);
++    }
+     void reset_slot(int32_t slot_id, Stream) override {
+         if (slot_id >= 0 && static_cast<std::size_t>(slot_id) < tags_.size()) {
+             tags_[static_cast<std::size_t>(slot_id)] = 0;
+@@ -424,6 +432,8 @@ class FakeMultiSlotDrafter final : public draft::Drafter {
+     bool adopt_checkpoint(std::span<const int32_t>, Stream) override { return true; }
+ 
+     draft::SlotCaps caps_override{32, 64, 3};
++    std::function<void(int32_t, int32_t, int)> on_checkpoint_save;
++    std::function<bool(int32_t, int32_t, int)> on_checkpoint_restore;
+     std::function<void(draft::Source)> on_propose;
+     int init_slots_calls = 0;
+     int last_neural_slots = 0;
+@@ -685,6 +695,135 @@ void test_loop_checkpoint_warm_and_clear_caches() {
+     SEPPIA_TEST_EQ(reused, 0);
+ }
+ 
++void test_loop_draft_checkpoint_requires_a_complete_prefix() {
++    const models::BatchSpec spec{.branch_mode = models::BranchMode::checkpointed,
++                                 .page_tokens = 16,
++                                 .min_prefix_align_tokens = 16,
++                                 .max_slots = 2,
++                                 .max_kv_pages = 192,
++                                 .mapped_kv_pages = 192,
++                                 .checkpoint_slots = 2};
++    FakeBatchRuntime runtime(spec, 4096, kv::Format::seal4);
++    runtime.init_batch_pool({2, 192, 192, 2, 0});
++    FakeMultiSlotDrafter drafter;
++    drafter.caps_override = {.max_neural_slots = 2, .neural_checkpoint_bytes = 1};
++    drafter.init_slots(2, 0, nullptr);
++
++    std::vector<int> saves;
++    std::vector<int> restores;
++    std::array<int, 2> positions{};
++    bool allow_restore = true;
++    drafter.on_checkpoint_save = [&](int32_t id, int32_t, int tokens) {
++        SEPPIA_TEST_CHECK(tokens == 0 || !runtime.draft_prompt_pending);
++        positions.at(static_cast<std::size_t>(id)) = tokens;
++        saves.push_back(tokens);
++    };
++    drafter.on_checkpoint_restore = [&](int32_t id, int32_t, int tokens) {
++        restores.push_back(tokens);
++        return allow_restore && positions.at(static_cast<std::size_t>(id)) == tokens;
++    };
++    engine::LoopHostOps ops{};
++    ops.save_checkpoint_tail = [](int32_t, std::span<const int32_t>) {};
++    ops.restore_checkpoint_tail = [](int32_t, std::span<const int32_t>) {};
++    engine::Loop loop(runtime, &drafter, nullptr, {}, ops);
++
++    std::vector<int32_t> base(1033, 15);
++    std::vector<int32_t> extended(1105, 16);
++    std::copy_n(base.begin(), 1024, extended.begin());
++    const auto generate = [&](std::span<const int32_t> ids) {
++        Prompt prompt{};
++        prompt.ids = ids;
++        return loop.generate(prompt, 1, Sampling{}, {},
++                             [](std::span<const int32_t>) { return true; });
++    };
++    SEPPIA_TEST_EQ(generate(base).reused_tokens, 0);
++    SEPPIA_TEST_CHECK((saves == std::vector<int>{1024}));
++    SEPPIA_TEST_EQ(generate(base).reused_tokens, 1024);
++    SEPPIA_TEST_CHECK((restores == std::vector<int>{1024}));
++    SEPPIA_TEST_EQ(saves.size(), 1u);
++
++    allow_restore = false;
++    SEPPIA_TEST_EQ(generate(extended).reused_tokens, 1024);
++    SEPPIA_TEST_CHECK((saves == std::vector<int>{1024, 0}));
++    allow_restore = true;
++    SEPPIA_TEST_EQ(generate(extended).reused_tokens, 1104);
++    SEPPIA_TEST_CHECK((restores == std::vector<int>{1024, 1024, 1104}));
++    loop.kv_pool().verify_invariants();
++}
++
++void test_loop_sealed_checkpoint_copies_tail_and_resumes() {
++    const models::BatchSpec spec{.branch_mode = models::BranchMode::checkpointed,
++                                 .page_tokens = 16,
++                                 .min_prefix_align_tokens = 16,
++                                 .max_slots = 2,
++                                 .max_kv_pages = 128,
++                                 .mapped_kv_pages = 128,
++                                 .checkpoint_slots = 2};
++    FakeBatchRuntime runtime(spec, 4096, kv::Format::seal4);
++    runtime.init_batch_pool({2, 128, 128, 2, 0});
++
++    std::vector<int32_t> starts;
++    runtime.on_prefill = [&](const models::PrefillRequest& req) {
++        starts.push_back(req.start_pos);
++    };
++
++    std::vector<int32_t> saved_pages;
++    std::vector<int32_t> restored_pages;
++    int saved_slot = -1;
++    int restored_slot = -1;
++    bool fail_restore = false;
++    engine::LoopHostOps ops{};
++    ops.save_checkpoint_tail = [&](int32_t slot, std::span<const int32_t> pages) {
++        saved_slot = slot;
++        saved_pages.assign(pages.begin(), pages.end());
++    };
++    ops.restore_checkpoint_tail = [&](int32_t slot, std::span<const int32_t> pages) {
++        if (fail_restore) throw std::runtime_error("test checkpoint restore");
++        restored_slot = slot;
++        restored_pages.assign(pages.begin(), pages.end());
++    };
++    engine::Loop loop(runtime, nullptr, nullptr, {}, ops);
++
++    const std::vector<int32_t> tokens(1033, 15);
++    Prompt prompt{};
++    prompt.ids = tokens;
++    const auto generate = [&] {
++        return loop.generate(prompt, 1, Sampling{}, {},
++                             [](std::span<const int32_t>) { return true; });
++    };
++    const auto cold = generate();
++    SEPPIA_TEST_EQ(cold.reused_tokens, 0);
++    SEPPIA_TEST_CHECK((starts == std::vector<int32_t>{0, 1024}));
++    SEPPIA_TEST_EQ(saved_pages.size(), 15u);
++    SEPPIA_TEST_CHECK(saved_slot >= 0);
++
++    starts.clear();
++    const auto warm = generate();
++    SEPPIA_TEST_CHECK(warm.reuse == ReuseMode::checkpoint);
++    SEPPIA_TEST_EQ(warm.reused_tokens, 1024);
++    SEPPIA_TEST_CHECK((starts == std::vector<int32_t>{1024}));
++    SEPPIA_TEST_EQ(restored_slot, saved_slot);
++    SEPPIA_TEST_EQ(restored_pages.size(), 15u);
++    SEPPIA_TEST_EQ(runtime.copy_slot_calls, 2);
++    loop.kv_pool().verify_invariants();
++
++    fail_restore = true;
++    bool failed = false;
++    try {
++        (void)generate();
++    } catch (const std::runtime_error&) {
++        failed = true;
++    }
++    SEPPIA_TEST_CHECK(failed);
++    SEPPIA_TEST_EQ(loop.kv_pool().stats().active_slots, 0);
++    SEPPIA_TEST_EQ(loop.kv_pool().stats().checkpoint_slots_used, 0);
++    fail_restore = false;
++    SEPPIA_TEST_EQ(generate().reused_tokens, 0);
++
++    loop.clear_caches();
++    SEPPIA_TEST_EQ(generate().reused_tokens, 0);
++}
++
+ models::BatchSpec make_qwen4_capability_spec() noexcept {
+     constexpr std::size_t k_kib = std::size_t{1} << 10;
+     constexpr std::size_t k_mib = std::size_t{1} << 20;
+@@ -3132,6 +3271,8 @@ int main() {
+         test_loop_concurrent_c8_and_spec_verify();
+         test_loop_slot_error_isolation_and_preemption();
+         test_loop_checkpoint_warm_and_clear_caches();
++        test_loop_sealed_checkpoint_copies_tail_and_resumes();
++        test_loop_draft_checkpoint_requires_a_complete_prefix();
+         test_loop_sequential_shared_prefix_solo_and_paged_spec();
+         test_loop_dormant_constraint_and_idle_slot0_extend();
+         test_loop_3tier_warm_bg_park_force_park_and_restart();
+diff --git a/tests/cpu/models_dflash2.cpp b/tests/cpu/models_dflash2.cpp
+index 095adfb..6bc3050 100644
+--- a/tests/cpu/models_dflash2.cpp
++++ b/tests/cpu/models_dflash2.cpp
+@@ -272,7 +272,8 @@ void test_dflash2_discovery_and_suffix_policy() {
+ 
+ void test_shortlist_tier_plan_and_compact_q4_policy() {
+     static_assert(k_shortlist_tier0 == 98304);
+-    static_assert(k_max_shortlist_tiers == 4);
++    static_assert(k_max_prefix_shortlist_tiers == 4);
++    static_assert(k_max_shortlist_tiers == 7);
+ 
+     const ShortlistTierPlan p_qwen = plan_shortlist_tiers(248320, 16);
+     SEPPIA_TEST_EQ(p_qwen.count, 4);
+diff --git a/tests/cpu/models_kv_pool.cpp b/tests/cpu/models_kv_pool.cpp
+index 0e12c85..43f2ae1 100644
+--- a/tests/cpu/models_kv_pool.cpp
++++ b/tests/cpu/models_kv_pool.cpp
+@@ -398,6 +398,84 @@ void test_leave_one_token_and_checkpointed_branch_mode() {
+     pool.verify_invariants();
+ }
+ 
++void test_sealed_checkpoint_reuses_only_immutable_pages() {
++    KvPool pool({.max_slots = 3,
++                 .reserved_max_pages = 128,
++                 .mapped_pages = 128,
++                 .checkpoint_slots = 3,
++                 .branch_mode = models::BranchMode::checkpointed,
++                 .isolation = tier::CacheIsolation::tenant,
++                 .kv_format = kv::Format::seal4});
++    constexpr uint64_t tenant = 21;
++    const std::vector<int32_t> tokens = make_tokens(1033);
++    const auto split = std::span<const int32_t>(tokens).first(1024);
++    const std::array images{tier::ImageDigest{.start_token = 900, .token_count = 16,
++                                              .sha256 = {1, 2, 3, 4}}};
++    const int32_t source = pool.admit_slot(1, {}, 64, tenant);
++    SEPPIA_TEST_CHECK(source >= 0);
++    SEPPIA_TEST_EQ(pool.seal_pages(source, split, images).newly_sealed_pages, 49);
++    const auto checkpoint = pool.attach_checkpoint(source, split, images);
++    SEPPIA_TEST_CHECK(checkpoint.is_newly_attached);
++    SEPPIA_TEST_EQ(checkpoint.shared_pages, 49);
++    SEPPIA_TEST_EQ(pool.attach_checkpoint(source, split, images).checkpoint_slot,
++                   checkpoint.checkpoint_slot);
++    const auto source_pages = pool.slot_pages(source);
++
++    const auto exact = pool.match_prefix(tokens, images, tenant);
++    SEPPIA_TEST_EQ(exact.reused_tokens, 1024);
++    SEPPIA_TEST_EQ(exact.checkpoint_slot, checkpoint.checkpoint_slot);
++    SEPPIA_TEST_EQ(exact.page_ids.size(), 49u);
++    SEPPIA_TEST_EQ(exact.private_prefix_pages(16), 15);
++    SEPPIA_TEST_EQ(pool.match_prefix(split, images, tenant).reused_tokens, 0);
++    SEPPIA_TEST_EQ(pool.match_prefix(tokens, images, tenant + 1).reused_tokens, 0);
++    auto other_image = images;
++    other_image[0].sha256[0] ^= 1;
++    SEPPIA_TEST_EQ(pool.match_prefix(tokens, other_image, tenant).reused_tokens, 0);
++    auto other_tokens = tokens;
++    other_tokens[1001] += 1;
++    SEPPIA_TEST_EQ(pool.match_prefix(other_tokens, images, tenant).reused_tokens, 0);
++
++    const int32_t a = pool.admit_slot(2, exact, 1 + exact.private_prefix_pages(16), tenant);
++    const int32_t b = pool.admit_slot(3, exact, 1 + exact.private_prefix_pages(16), tenant);
++    SEPPIA_TEST_CHECK(a >= 0 && b >= 0);
++    const auto a_pages = pool.slot_pages(a);
++    const auto b_pages = pool.slot_pages(b);
++    SEPPIA_TEST_EQ(a_pages.size(), 65u);
++    SEPPIA_TEST_EQ(b_pages.size(), 65u);
++    for (std::size_t i = 0; i < a_pages.size(); ++i) {
++        if (i < exact.page_ids.size()) {
++            SEPPIA_TEST_EQ(a_pages[i], source_pages[i]);
++            SEPPIA_TEST_EQ(b_pages[i], source_pages[i]);
++        } else {
++            SEPPIA_TEST_EQ(pool.page_refcount(a_pages[i]), 1);
++            SEPPIA_TEST_EQ(pool.page_refcount(b_pages[i]), 1);
++            SEPPIA_TEST_CHECK(a_pages[i] != b_pages[i]);
++        }
++    }
++    pool.release_slot(a);
++    pool.release_slot(b);
++    pool.release_slot(source);
++    pool.verify_invariants();
++
++    const int32_t short_slot = pool.admit_slot(4, {}, 4, tenant);
++    const auto short_split = split.first(64);
++    SEPPIA_TEST_EQ(pool.seal_pages(short_slot, short_split).newly_sealed_pages, 0);
++    const auto short_ck = pool.attach_checkpoint(short_slot, short_split);
++    SEPPIA_TEST_CHECK(short_ck.is_newly_attached);
++    pool.release_slot(short_slot);
++    const auto short_hit = pool.match_prefix(tokens, images, tenant);
++    SEPPIA_TEST_EQ(short_hit.reused_tokens, 1024);
++    const auto short_only = pool.match_prefix(std::span<const int32_t>(tokens).first(65), {}, tenant);
++    SEPPIA_TEST_CHECK(short_only.is_l1_hit() && short_only.page_ids.empty());
++    SEPPIA_TEST_EQ(short_only.reused_tokens, 64);
++    SEPPIA_TEST_EQ(short_only.private_prefix_pages(16), 4);
++
++    SEPPIA_TEST_EQ(pool.evict_cached_above(0), 49);
++    SEPPIA_TEST_EQ(pool.match_prefix(tokens, images, tenant).reused_tokens, 0);
++    SEPPIA_TEST_EQ(pool.stats().checkpoint_slots_used, 0);
++    pool.verify_invariants();
++}
++
+ void test_32k_radix_lookup_latency() {
+     KvPoolConfig cfg{};
+     cfg.page_tokens = 16;
+@@ -939,6 +1017,7 @@ int main() {
+         test_two_image_identical_placeholder_isolation();
+         test_tenant_isolation_modes();
+         test_leave_one_token_and_checkpointed_branch_mode();
++        test_sealed_checkpoint_reuses_only_immutable_pages();
+         test_32k_radix_lookup_latency();
+         test_64_active_slots_and_preferred_slot();
+         test_min_heap_lowest_page_allocation_and_tail_trim();
+diff --git a/tests/cpu/models_qwen4.cpp b/tests/cpu/models_qwen4.cpp
+index 7d38bbe..81e5114 100644
+--- a/tests/cpu/models_qwen4.cpp
++++ b/tests/cpu/models_qwen4.cpp
+@@ -531,6 +531,8 @@ void test_ple_direct_io_parity() {
+             parallel_ids[i] = static_cast<int32_t>((i * 53u + 11u) % k_total_rows);
+         }
+         verify_direct_vs_mmap_parity(pp, bundle, parallel_ids, false);
++        std::sort(parallel_ids.begin(), parallel_ids.end());
++        verify_direct_vs_mmap_parity(pp, bundle, parallel_ids, false);
+     }
+ 
+     {
+diff --git a/tests/cpu/serve_stats_http.cpp b/tests/cpu/serve_stats_http.cpp
+index ca8bdc1..2f06f8d 100644
+--- a/tests/cpu/serve_stats_http.cpp
++++ b/tests/cpu/serve_stats_http.cpp
+@@ -4,6 +4,7 @@
+ #include "qwen4_chat_fixture.h"
+ #include "serve/auth.h"
+ #include "serve/http.h"
++#include "serve/history.h"
+ #include "serve/protocol.h"
+ #include "serve_test_helpers.h"
+ #include "test_support.h"
+@@ -14,6 +15,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <chrono>
+ #include <condition_variable>
+ #include <cstdint>
+ #include <mutex>
+@@ -78,6 +80,34 @@ std::string inkling_reply(std::string_view thinking, std::string_view text) {
+     return s.append(models::inkling2::k_end_sampling);
+ }
+ 
++void test_stats_telemetry_refresh() {
++    using namespace std::chrono_literals;
++    constexpr std::size_t k_mib = std::size_t{1} << 20;
++    const LiveStats live{};
++    SchedulerStats queue{};
++    {
++        ScopedEnv ram("SEPPIA_HOST_RAM_MB", "64");
++        const auto initial = serve::stats_json(live, queue);
++        SEPPIA_TEST_EQ(initial.at("system").at("ram_total_bytes").get<std::size_t>(), 64 * k_mib);
++        SEPPIA_TEST_CHECK(initial.at("active_job").is_null());
++    }
++    ScopedEnv ram("SEPPIA_HOST_RAM_MB", "96");
++    queue.running = 1;
++    queue.active.emplace();
++    queue.active->prompt_tokens = 5;
++    queue.active->generated_tokens = 7;
++    auto stats = serve::stats_json(live, queue);
++    SEPPIA_TEST_EQ(stats.at("active_job").at("generated_tokens").get<int>(), 7);
++    SEPPIA_TEST_EQ(stats.at("kv").at("used_tokens").get<int>(), 12);
++    const auto deadline = std::chrono::steady_clock::now() + 2s;
++    while (stats.at("system").at("ram_total_bytes").get<std::size_t>() != 96 * k_mib &&
++           std::chrono::steady_clock::now() < deadline) {
++        std::this_thread::sleep_for(20ms);
++        stats = serve::stats_json(live, queue);
++    }
++    SEPPIA_TEST_EQ(stats.at("system").at("ram_total_bytes").get<std::size_t>(), 96 * k_mib);
++}
++
+ void test_http_endpoints_and_completions() {
+     const text::ChatFormat fmt = make_inkling2_test_format();
+     FakeConfig cfg = make_reply_cfg("inkling-2-mini-test", fmt, inkling_reply("step 1", "Hello from seppia!"), 32768);
+@@ -965,6 +995,7 @@ void test_admin_sse_sample_and_ui_copy() {
+ 
+ int main() {
+     return seppia::test::run("serve_stats_http", [] {
++        test_stats_telemetry_refresh();
+         test_http_endpoints_and_completions();
+         test_queue_full_503();
+         test_max_images_truncation();
+diff --git a/tests/orin/ple_hash_test.cu b/tests/orin/ple_hash_test.cu
+new file mode 100644
+index 0000000..4082123
+--- /dev/null
++++ b/tests/orin/ple_hash_test.cu
+@@ -0,0 +1,392 @@
++// Standalone PLE n-gram hash tests (no project build integration needed).
++//   host:   g++-12 -std=c++20 -O2 -Wall -Wextra -Werror -I src -x c++ tests/orin/ple_hash_test.cu
++//   device: nvcc -std=c++20 -O2 -arch=sm_87 -I src tests/orin/ple_hash_test.cu
++// Checks the shared ple_hash_row()/ple_hash_rows() against verbatim copies of the pre-PR #2 host
++// hash_tokens() (linear chunks) and device ple_hash_row_id() (tree chunks), plus malformed-parent
++// boundaries. With nvcc, the same cases are also hashed on the GPU and compared bit for bit.
++#include "models/qwen4/ple_hash.h"
++
++#include <array>
++#include <cstdint>
++#include <cstdio>
++#include <random>
++#include <vector>
++
++#if defined(__CUDACC__)
++#include <cuda_runtime.h>
++#endif
++
++namespace {
++
++using seppia::models::qwen4::ple_hash_row;
++using seppia::models::qwen4::ple_hash_rows;
++
++constexpr int k_max_ngram = 4;
++constexpr int k_max_heads = 32;
++constexpr int k_nodes = 8;
++
++struct CParams {
++    uint64_t multipliers[k_max_ngram];
++    uint32_t head_vocab_sizes[k_max_heads];
++    uint32_t head_offsets[k_max_heads];
++    int ngram_size;
++    int heads_per_ngram;
++    int n_heads;
++    int32_t eos_token_id;
++};
++
++// Same member types as PleParams (std::array), exercising the host instantiation path.
++struct ArrayParams {
++    int ngram_size = 0;
++    int heads_per_ngram = 0;
++    int n_heads = 0;
++    int32_t eos_token_id = 0;
++    std::array<uint64_t, k_max_ngram> multipliers{};
++    std::array<uint32_t, k_max_heads> head_vocab_sizes{};
++    std::array<uint32_t, k_max_heads> head_offsets{};
++};
++
++struct Case {
++    int32_t tokens[k_nodes];
++    int8_t parents[k_nodes];
++    int32_t prev[k_max_ngram - 1];
++    int n_prev;
++    bool tree;
++};
++
++// Verbatim logic of upstream 5a16f30e hash_tokens() (host, linear chunks only).
++void ref_host_linear(const CParams& p, int32_t fallback, const int32_t* tokens, int n_tokens,
++                     const int32_t* prev_tokens, int n_prev, int32_t* out_rows) {
++    const int n_gram = p.ngram_size;
++    const int32_t eos = p.eos_token_id;
++    for (int i = 0; i < n_tokens; ++i) {
++        std::array<int64_t, k_max_ngram> ctx{};
++        const int32_t cur = tokens[i];
++        ctx[0] = cur >= 0 ? static_cast<int64_t>(cur) : static_cast<int64_t>(fallback);
++        bool cut = false;
++        for (int s = 1; s < n_gram; ++s) {
++            int32_t t = -1;
++            if (!cut) {
++                if (i >= s) {
++                    t = tokens[i - s];
++                } else {
++                    const int prev_idx = n_prev - (s - i);
++                    if (prev_idx >= 0 && prev_idx < n_prev) t = prev_tokens[prev_idx];
++                }
++            }
++            if (cut || t < 0 || t == eos) {
++                cut = true;
++                ctx[static_cast<std::size_t>(s)] = eos;
++            } else {
++                ctx[static_cast<std::size_t>(s)] = t;
++            }
++        }
++        uint64_t mixed = static_cast<uint64_t>(ctx[0]) * p.multipliers[0];
++        for (int n = 2; n <= n_gram; ++n) {
++            mixed ^= static_cast<uint64_t>(ctx[static_cast<std::size_t>(n - 1)]) *
++                     p.multipliers[n - 1];
++            for (int g = 0; g < p.heads_per_ngram; ++g) {
++                const int h = (n - 2) * p.heads_per_ngram + g;
++                out_rows[i * p.n_heads + h] = static_cast<int32_t>(
++                    (mixed % p.head_vocab_sizes[h]) + p.head_offsets[h]);
++            }
++        }
++    }
++}
++
++// Verbatim logic of upstream 5a16f30e ple_hash_row_id() (device), run on the host. It does not
++// validate parents, so it is only a reference for well-formed (parent < node) trees.
++uint64_t ref_device_row(const CParams& p, int32_t fallback, const int32_t* tokens,
++                        const int32_t* prev_tokens, const int8_t* tree_parent, int tok_idx,
++                        int head) {
++    const int n_prev = p.ngram_size - 1;
++    const int target_n = (head / p.heads_per_ngram) + 2;
++    const int32_t eos = p.eos_token_id;
++    const int32_t cur = tokens[tok_idx];
++    const uint64_t c0 = static_cast<uint64_t>(cur >= 0 ? static_cast<int64_t>(cur)
++                                                       : static_cast<int64_t>(fallback));
++    uint64_t mixed = c0 * p.multipliers[0];
++    bool cut = false;
++    int node = tok_idx;
++    int prev_back = 0;
++    for (int s = 1; s < target_n; ++s) {
++        int32_t t = -1;
++        if (!cut) {
++            if (node >= 0) {
++                node = (tree_parent != nullptr) ? static_cast<int>(tree_parent[node]) : (node - 1);
++            }
++            if (node >= 0) {
++                t = tokens[node];
++            } else {
++                ++prev_back;
++                const int pi = n_prev - prev_back;
++                if (pi >= 0 && prev_tokens != nullptr) t = prev_tokens[pi];
++            }
++        }
++        int64_t cs = eos;
++        if (cut || t < 0 || t == eos) {
++            cut = true;
++            cs = eos;
++        } else {
++            cs = static_cast<int64_t>(t);
++        }
++        mixed ^= static_cast<uint64_t>(cs) * p.multipliers[s];
++    }
++    return (mixed % static_cast<uint64_t>(p.head_vocab_sizes[head])) +
++           static_cast<uint64_t>(p.head_offsets[head]);
++}
++
++CParams make_params(std::mt19937_64& rng, int ngram, int per_gram, int32_t eos) {
++    CParams p{};
++    p.ngram_size = ngram;
++    p.heads_per_ngram = per_gram;
++    p.n_heads = (ngram - 1) * per_gram;
++    p.eos_token_id = eos;
++    for (int i = 0; i < k_max_ngram; ++i) p.multipliers[i] = rng() | 1u;
++    uint32_t off = 0;
++    for (int h = 0; h < p.n_heads; ++h) {
++        p.head_vocab_sizes[h] = 1000003u + static_cast<uint32_t>(rng() % 9000000u);
++        p.head_offsets[h] = off;
++        off += p.head_vocab_sizes[h];
++    }
++    return p;
++}
++
++ArrayParams to_array_params(const CParams& c) {
++    ArrayParams a{};
++    a.ngram_size = c.ngram_size;
++    a.heads_per_ngram = c.heads_per_ngram;
++    a.n_heads = c.n_heads;
++    a.eos_token_id = c.eos_token_id;
++    for (int i = 0; i < k_max_ngram; ++i) a.multipliers[static_cast<std::size_t>(i)] = c.multipliers[i];
++    for (int h = 0; h < k_max_heads; ++h) {
++        a.head_vocab_sizes[static_cast<std::size_t>(h)] = c.head_vocab_sizes[h];
++        a.head_offsets[static_cast<std::size_t>(h)] = c.head_offsets[h];
++    }
++    return a;
++}
++
++int32_t random_token(std::mt19937_64& rng, int32_t eos) {
++    const uint64_t r = rng() % 100u;
++    if (r < 4) return -1;
++    if (r < 8) return eos;
++    return static_cast<int32_t>(rng() % 248320u);
++}
++
++Case random_case(std::mt19937_64& rng, int ngram, int32_t eos, bool tree) {
++    Case c{};
++    c.tree = tree;
++    for (int i = 0; i < k_nodes; ++i) c.tokens[i] = random_token(rng, eos);
++    c.n_prev = static_cast<int>(rng() % static_cast<uint64_t>(ngram));
++    for (int i = 0; i < c.n_prev; ++i) c.prev[i] = random_token(rng, eos);
++    c.parents[0] = -1;
++    for (int b = 1; b < k_nodes; ++b) {
++        c.parents[b] =
++            tree ? static_cast<int8_t>(rng() % static_cast<uint64_t>(b)) : static_cast<int8_t>(b - 1);
++    }
++    return c;
++}
++
++struct Failures {
++    int count = 0;
++    void check(bool ok, const char* what, int a, int b) {
++        if (ok) return;
++        if (count < 10) std::printf("FAIL %s (%d, %d)\n", what, a, b);
++        ++count;
++    }
++};
++
++// Device reference padding: the UVA kernel always sees ngram_size-1 history slots, -1 padded.
++std::array<int32_t, k_max_ngram - 1> padded_prev(const Case& c, int ngram) {
++    std::array<int32_t, k_max_ngram - 1> out{};
++    out.fill(-1);
++    const int n_slots = ngram - 1;
++    for (int i = 0; i < c.n_prev; ++i) {
++        out[static_cast<std::size_t>(n_slots - c.n_prev + i)] = c.prev[i];
++    }
++    return out;
++}
++
++void check_linear(const CParams& p, int32_t fallback, const Case& c, Failures& f) {
++    std::array<int32_t, k_nodes * k_max_heads> ref{};
++    std::array<int32_t, k_nodes * k_max_heads> got{};
++    std::array<int32_t, k_nodes * k_max_heads> got_tree{};
++    ref_host_linear(p, fallback, c.tokens, k_nodes, c.prev, c.n_prev, ref.data());
++    const ArrayParams ap = to_array_params(p);
++    ple_hash_rows(ap, fallback, c.tokens, k_nodes, nullptr, c.prev, c.n_prev,
++                  got.data());
++    ple_hash_rows(p, fallback, c.tokens, k_nodes, c.parents, c.prev, c.n_prev,
++                  got_tree.data());
++    for (int i = 0; i < k_nodes * p.n_heads; ++i) {
++        f.check(got[static_cast<std::size_t>(i)] == ref[static_cast<std::size_t>(i)],
++                "linear vs upstream host", i, c.n_prev);
++        f.check(got_tree[static_cast<std::size_t>(i)] == ref[static_cast<std::size_t>(i)],
++                "chain parents vs linear", i, c.n_prev);
++    }
++}
++
++void check_tree(const CParams& p, int32_t fallback, const Case& c, Failures& f) {
++    const auto dev_prev = padded_prev(c, p.ngram_size);
++    std::array<int32_t, k_nodes * k_max_heads> batch{};
++    const ArrayParams ap = to_array_params(p);
++    ple_hash_rows(ap, fallback, c.tokens, k_nodes, c.parents, c.prev, c.n_prev, batch.data());
++    for (int i = 0; i < k_nodes; ++i) {
++        for (int h = 0; h < p.n_heads; ++h) {
++            const uint64_t ref = ref_device_row(p, fallback, c.tokens, dev_prev.data(),
++                                                c.parents, i, h);
++            const uint64_t host = ple_hash_row(p, fallback, c.tokens, c.prev,
++                                               c.n_prev, c.parents, i, h);
++            const uint64_t dev_layout = ple_hash_row(p, fallback, c.tokens, dev_prev.data(),
++                                                     p.ngram_size - 1, c.parents, i, h);
++            f.check(host == ref, "tree vs upstream device", i, h);
++            f.check(batch[static_cast<std::size_t>(i * p.n_heads + h)] ==
++                        static_cast<int32_t>(ref),
++                    "tree batch vs upstream device", i, h);
++            f.check(dev_layout == ref, "tree padded history vs upstream device", i, h);
++            f.check(host >= p.head_offsets[h] && host < p.head_offsets[h] + p.head_vocab_sizes[h],
++                    "row within head range", i, h);
++        }
++    }
++}
++
++// Malformed parents (self loop, forward edge, 2-cycle, out of range, < -1) must hash exactly like
++// the same tree with those entries replaced by -1 (walk falls back to history).
++void check_malformed(const CParams& p, int32_t fallback, std::mt19937_64& rng, Failures& f) {
++    for (int iter = 0; iter < 2000; ++iter) {
++        Case c = random_case(rng, p.ngram_size, p.eos_token_id, true);
++        std::array<int8_t, k_nodes> sanitized{};
++        for (int i = 0; i < k_nodes; ++i) sanitized[static_cast<std::size_t>(i)] = c.parents[i];
++        const int b = 1 + static_cast<int>(rng() % (k_nodes - 1));
++        const int kind = static_cast<int>(rng() % 5);
++        int8_t bad = 0;
++        switch (kind) {
++            case 0: bad = static_cast<int8_t>(b); break;
++            case 1: bad = static_cast<int8_t>(b + 1 + static_cast<int>(rng() % static_cast<uint64_t>(k_nodes - b))); break;
++            case 2: bad = static_cast<int8_t>(k_nodes + static_cast<int>(rng() % 100u)); break;
++            case 3: bad = static_cast<int8_t>(-2 - static_cast<int>(rng() % 100u)); break;
++            default:
++                if (b + 1 < k_nodes) c.parents[b + 1] = static_cast<int8_t>(b);
++                bad = static_cast<int8_t>(b + 1);
++                if (b + 1 < k_nodes) sanitized[static_cast<std::size_t>(b + 1)] = static_cast<int8_t>(b);
++                break;
++        }
++        c.parents[b] = bad;
++        sanitized[static_cast<std::size_t>(b)] = -1;
++        std::array<int32_t, k_nodes * k_max_heads> batch{};
++        ple_hash_rows(p, fallback, c.tokens, k_nodes, c.parents, c.prev, c.n_prev, batch.data());
++        for (int i = 0; i < k_nodes; ++i) {
++            for (int h = 0; h < p.n_heads; ++h) {
++                const uint64_t got = ple_hash_row(p, fallback, c.tokens, c.prev,
++                                                  c.n_prev, c.parents, i, h);
++                const uint64_t want = ple_hash_row(p, fallback, c.tokens, c.prev,
++                                                   c.n_prev, sanitized.data(), i, h);
++                f.check(got == want, "malformed parent treated as root", kind, i);
++                f.check(batch[static_cast<std::size_t>(i * p.n_heads + h)] ==
++                            static_cast<int32_t>(want),
++                        "malformed batch parent treated as root", kind, i);
++            }
++        }
++    }
++}
++
++// Hand-checked boundaries: empty history + EOS cut on a tree root.
++void check_fixed(const CParams& p, int32_t fallback, Failures& f) {
++    Case c{{100, 200, 300, p.eos_token_id, 500, -7, 700, 800}, {-1, 0, 0, 1, 3, 2, 5, 6}, {}, 0, true};
++    const int h_last = p.n_heads - 1;
++    // Root, no history: every higher-order context element is EOS.
++    uint64_t mixed = static_cast<uint64_t>(100) * p.multipliers[0];
++    for (int s = 1; s < p.ngram_size; ++s) {
++        mixed ^= static_cast<uint64_t>(static_cast<int64_t>(p.eos_token_id)) * p.multipliers[s];
++    }
++    const uint64_t want_root = mixed % p.head_vocab_sizes[h_last] + p.head_offsets[h_last];
++    f.check(ple_hash_row(p, fallback, c.tokens, nullptr, 0, c.parents, 0, h_last) ==
++                want_root,
++            "root without history", 0, h_last);
++    // Node 4's parent (node 3) is EOS: the cut must hide node 1 and the history.
++    std::array<int32_t, 3> prev{11, 12, 13};
++    const uint64_t a = ple_hash_row(p, fallback, c.tokens, prev.data(), 3, c.parents, 4, h_last);
++    c.tokens[1] = 999;
++    const uint64_t b = ple_hash_row(p, fallback, c.tokens, prev.data(), 3, c.parents, 4, h_last);
++    f.check(a == b, "EOS cut hides older context", 4, h_last);
++    // Negative current token uses the fallback id.
++    const uint64_t neg = ple_hash_row(p, fallback, c.tokens, prev.data(), 3, c.parents, 5, 0);
++    c.tokens[5] = fallback;
++    const uint64_t fb = ple_hash_row(p, fallback, c.tokens, prev.data(), 3, c.parents, 5, 0);
++    f.check(neg == fb, "negative token uses fallback", 5, 0);
++}
++
++#if defined(__CUDACC__)
++__global__ void device_hash_kernel(CParams p, int32_t fallback, const Case* cases, int n_cases,
++                                   uint64_t* out) {
++    const int idx = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
++    const int per_case = k_nodes * p.n_heads;
++    if (idx >= n_cases * per_case) return;
++    const Case& c = cases[idx / per_case];
++    const int r = idx % per_case;
++    out[idx] = ple_hash_row(p, fallback, c.tokens, c.prev, c.n_prev,
++                            c.tree ? c.parents : nullptr, r / p.n_heads, r % p.n_heads);
++}
++
++void check_device(const CParams& p, int32_t fallback, const std::vector<Case>& cases, Failures& f) {
++    const int per_case = k_nodes * p.n_heads;
++    const std::size_t n_out = cases.size() * static_cast<std::size_t>(per_case);
++    Case* d_cases = nullptr;
++    uint64_t* d_out = nullptr;
++    if (cudaMalloc(&d_cases, cases.size() * sizeof(Case)) != cudaSuccess ||
++        cudaMalloc(&d_out, n_out * sizeof(uint64_t)) != cudaSuccess) {
++        f.check(false, "cudaMalloc", 0, 0);
++        return;
++    }
++    cudaMemcpy(d_cases, cases.data(), cases.size() * sizeof(Case), cudaMemcpyHostToDevice);
++    const int n = static_cast<int>(n_out);
++    device_hash_kernel<<<(n + 127) / 128, 128>>>(p, fallback, d_cases,
++                                                 static_cast<int>(cases.size()), d_out);
++    std::vector<uint64_t> got(n_out);
++    f.check(cudaMemcpy(got.data(), d_out, n_out * sizeof(uint64_t), cudaMemcpyDeviceToHost) ==
++                cudaSuccess,
++            "device kernel", 0, 0);
++    for (std::size_t ci = 0; ci < cases.size(); ++ci) {
++        const Case& c = cases[ci];
++        for (int r = 0; r < per_case; ++r) {
++            const uint64_t want = ple_hash_row(p, fallback, c.tokens, c.prev, c.n_prev,
++                                               c.tree ? c.parents : nullptr,
++                                               r / p.n_heads, r % p.n_heads);
++            f.check(got[ci * static_cast<std::size_t>(per_case) + static_cast<std::size_t>(r)] == want,
++                    "device vs host", static_cast<int>(ci), r);
++        }
++    }
++    cudaFree(d_cases);
++    cudaFree(d_out);
++}
++#endif
++
++}  // namespace
++
++int main() {
++    std::mt19937_64 rng(42);
++    Failures f;
++    const int32_t eos = 248044;
++    const int32_t fallback = 248056;
++    const std::array<std::array<int, 2>, 3> shapes{{{3, 8}, {4, 4}, {2, 16}}};
++    for (const auto& shape : shapes) {
++        const CParams p = make_params(rng, shape[0], shape[1], eos);
++        std::vector<Case> all;
++        for (int iter = 0; iter < 3000; ++iter) {
++            const Case lin = random_case(rng, p.ngram_size, eos, false);
++            const Case tree = random_case(rng, p.ngram_size, eos, true);
++            check_linear(p, fallback, lin, f);
++            check_tree(p, fallback, tree, f);
++            if (iter < 256) {
++                all.push_back(lin);
++                all.push_back(tree);
++            }
++        }
++        check_malformed(p, fallback, rng, f);
++        check_fixed(p, fallback, f);
++#if defined(__CUDACC__)
++        check_device(p, fallback, all, f);
++#endif
++    }
++    std::printf("%s: ple_hash_test (%d failures)\n", f.count == 0 ? "PASS" : "FAIL", f.count);
++    return f.count == 0 ? 0 : 1;
++}

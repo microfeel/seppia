@@ -1,0 +1,164 @@
+name: Build Seppia Orin sm_87
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional tag name (e.g. v0.7.0-orin3) to publish a GitHub Release"
+        required: false
+        default: ""
+      artifact_run_id:
+        description: "Optional successful CI run ID whose artifact to release without rebuilding"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  preflight:
+    if: github.event_name != 'workflow_dispatch' || inputs.artifact_run_id == ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply pinned patch and test host PLE hashes
+        run: |
+          bash scripts/prepare-seppia.sh seppia-src
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -I seppia-src/src \
+            -x c++ seppia-src/tests/orin/ple_hash_test.cu -o "$RUNNER_TEMP/ple_hash_test"
+          "$RUNNER_TEMP/ple_hash_test"
+
+      - name: Run checkpoint regression tests on CPU
+        working-directory: seppia-src
+        run: |
+          cmake --preset cpu-tests -G Ninja
+          cmake --build --preset cpu-tests --target test_models_dflash2 test_models_kv_pool test_engine_loop --parallel 4
+          ctest --test-dir build-cpu -R '^(models_dflash2|models_kv_pool|engine_loop)$' --output-on-failure --no-tests=error
+
+  build-orin-sm87:
+    needs: preflight
+    if: >-
+      !cancelled() &&
+      (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
+      (github.event_name != 'workflow_dispatch' || inputs.artifact_run_id == '')
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout seppia-orin-sm87
+        uses: actions/checkout@v4
+
+      - name: Prepare pinned upstream source
+        run: bash scripts/prepare-seppia.sh seppia-src
+
+      - name: Build seppia (sm_87, CUDA 12.2, Ubuntu 20.04 ABI)
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/work" \
+            -w /work/seppia-src \
+            nvidia/cuda:12.2.2-devel-ubuntu20.04 \
+            bash -euo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive TZ=UTC
+              rm -f /etc/apt/sources.list.d/cuda*.list
+              apt-get update
+              apt-get install -y --no-install-recommends ca-certificates curl git gnupg software-properties-common ninja-build binutils file
+              curl -fsSL https://apt.kitware.com/keys/kitware-archive-latest.asc | gpg --dearmor -o /usr/share/keyrings/kitware-archive-keyring.gpg
+              echo "deb [signed-by=/usr/share/keyrings/kitware-archive-keyring.gpg] https://apt.kitware.com/ubuntu/ focal main" > /etc/apt/sources.list.d/kitware.list
+              add-apt-repository -y ppa:ubuntu-toolchain-r/test
+              apt-get update
+              apt-get install -y --no-install-recommends g++-12 gcc-12 cmake
+              cmake --preset orin \
+                -DSEPPIA_BUILD_TESTS=ON \
+                -DCMAKE_C_COMPILER=gcc-12 \
+                -DCMAKE_CXX_COMPILER=g++-12 \
+                -DCMAKE_CUDA_HOST_COMPILER=g++-12 \
+                -DCMAKE_CUDA_COMPILER=/usr/local/cuda-12.2/bin/nvcc \
+                -DCUDAToolkit_ROOT=/usr/local/cuda-12.2
+              cmake --build --preset orin --target seppia test_dflash2_kernels -j2
+              strip --strip-unneeded build/orin/seppia
+              strip --strip-unneeded build/orin/test_dflash2_kernels
+              bash /work/scripts/check-orin-binary.sh build/orin/seppia
+              cp build/orin/seppia /work/out/seppia
+              cp build/orin/test_dflash2_kernels /work/out/test_dflash2_kernels
+            '
+
+      - name: Package and verify archive
+        run: bash scripts/package-orin.sh pack out/seppia dist
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: seppia-orin-sm87-linux-aarch64
+          path: |
+            dist/seppia-orin-sm87-linux-aarch64.tar.gz
+            dist/SHA256SUMS.txt
+            dist/seppia-orin-sm87-linux-aarch64.tar.gz.sha256
+
+      - name: Upload DFlash2 CUDA test binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: seppia-orin-sm87-dflash2-test
+          path: out/test_dflash2_kernels
+          if-no-files-found: error
+
+  publish-release:
+    needs: build-orin-sm87
+    if: >-
+      !cancelled() &&
+      (
+        startsWith(github.ref, 'refs/tags/v') ||
+        (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+      ) &&
+      (
+        needs.build-orin-sm87.result == 'success' ||
+        (needs.build-orin-sm87.result == 'skipped' && github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != '')
+      )
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download build artifact (current run)
+        if: github.event_name != 'workflow_dispatch' || inputs.artifact_run_id == ''
+        uses: actions/download-artifact@v4
+        with:
+          name: seppia-orin-sm87-linux-aarch64
+          path: dist
+
+      - name: Download build artifact (existing run)
+        if: github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: seppia-orin-sm87-linux-aarch64
+          run-id: ${{ inputs.artifact_run_id }}
+          github-token: ${{ github.token }}
+          path: dist
+
+      - name: Verify downloaded release assets
+        run: bash scripts/package-orin.sh verify dist
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
+          name: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          files: |
+            dist/seppia-orin-sm87-linux-aarch64.tar.gz
+            dist/SHA256SUMS.txt
+            dist/seppia-orin-sm87-linux-aarch64.tar.gz.sha256

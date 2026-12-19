@@ -1,0 +1,4 @@
+*.gguf
+*.tar.gz
+build*/
+out/

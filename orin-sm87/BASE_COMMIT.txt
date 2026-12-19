@@ -1,0 +1,17 @@
+Upstream Repo:    https://github.com/sfumato-ai/seppia
+Upstream Version: main at 9f4a26fc755d79e4c37a69623c03e38e7902e88a
+Upstream Commit:  9f4a26fc755d79e4c37a69623c03e38e7902e88a
+commit=9f4a26fc755d79e4c37a69623c03e38e7902e88a
+Upstream License: Business Source License 1.1 (BUSL-1.1)
+
+Target Hardware:  NVIDIA DRIVE Orin / Jetson Orin (Tegra234, ARM64 aarch64, sm_87, 16 SMs, 32 GB Unified Memory)
+Build Container:  nvidia/cuda:12.2.2-devel-ubuntu20.04 (nvcc 12.2.140, g++-12, glibc <= 2.31)
+Patch Notes:
+  - Unified memory non-VMM fallback, MemAvailable budget, zero MoE pin budget, auto host KV parking guard
+  - CUDA 12.2 / Ubuntu 20.04 compat: std::to_array -> std::array, IORING_OP_READ=22 (Linux 5.4 header), <format> -> spdlog/fmt
+  - Live /v1/stats active_job telemetry (phase, prompt_tokens, generated_tokens, decode_tok_s, real-time kv.used_tokens)
+  - Share host, UVA and slot PLE hashing and validate tree parents; prevent placeholder hashes for Direct PLE batches
+  - Capture solo steps with stable Direct PLE staging, retain upstream sealed-KV width limits
+  - Restore low-bandwidth Bellman cost settings and tree controls on the upstream unified step runtime
+  - Restore SealKV prefix checkpoints with immutable radix pages and private tail pages
+  - Port qwen4_seg 6-tier segmented DFlash2 Q4 shortlist and skip scan onto current upstream main

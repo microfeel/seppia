@@ -1,0 +1,51 @@
+[Unit]
+Description=Seppia v0.7.0-orin2 (5a16f30e + sm_87 tree/wide127) High-Performance Inference Server (Qwen4-35B-A3B 256K kv=seal4 + vision=int4 + DFlash2-Agent + PLE Direct)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+Environment="HOME=/var/lib/llm/seppia"
+Environment="MALLOC_ARENA_MAX=2"
+Environment="MALLOC_MMAP_THRESHOLD_=131072"
+Environment="LD_LIBRARY_PATH=/var/lib/llm/seppia/lib:/var/lib/llm/cuda122/lib64"
+WorkingDirectory=/var/lib/llm/seppia
+# Optional on virtual block devices hosting the PLE shard:
+# ExecStartPre=+/bin/sh -c 'echo none > /sys/block/<ple_blkdev>/queue/scheduler 2>/dev/null || true'
+ExecStart=/var/lib/llm/seppia/bin/seppia serve \
+  /path/to/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf \
+  --ple-path /path/to/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf \
+  --vision /path/to/mmproj-BF16.gguf \
+  --drafter dflash2 \
+  --drafter-path /path/to/Qwen4-35B-A3B-DFlash2-Agent \
+  --ple-io direct \
+  --ple-cache 256M \
+  --quant kv=seal4,vision=int4 \
+  --ctx 262144 \
+  --thinking-answer-reserve 512 \
+  --thinking-loop-guard on \
+  --kv-disk off \
+  --kv-host-budget off \
+  --no-kv-grow \
+  --no-qcache \
+  --host 0.0.0.0 --port 8080 \
+  --model-id qwen4-35b-a3b \
+  --cors-origin * \
+  --log-level INFO
+# Note: on v0.7.0-orin3, omitting --draft-tokens defaults low-BW Orin to linear max_tokens=7 Bellman (cost=0.068/0.70, tree=off) + wide=127 bursts; set SEPPIA_DFLASH2_TREE=1 to force 8-node tree verify.
+# Runtime A/B toggles: SEPPIA_PLE_OVERLAP=0|1, SEPPIA_DFLASH2_SEGMENTS=0|1, SEPPIA_DFLASH2_TREE=0|1, SEPPIA_DFLASH2_STEP_COST=..., SEPPIA_DFLASH2_C0_RATIO=...
+# PLE cache guide: use --ple-cache 512mb for 10.73 GiB IQ4_NL PLE (UD-IQ4_XS), or --ple-cache 256M for 13.11 GiB Q5_0 PLE (LiberShift Q4_K_S).
+# Alternative without external drafter (built-in MTP, e.g. for 13.11 GiB Q5_0 PLE Q4_K_S):
+# replace --drafter dflash2 --drafter-path ... with: --drafter mtp --draft-tokens 6 --min-confidence 0.75
+# and tune --ple-cache 256M when targeting 192K+ context headroom (or set vision=int8 if strict BF16/INT8 OCR parity is preferred)
+Restart=on-failure
+RestartSec=10
+LimitNOFILE=65536
+TimeoutStartSec=900
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
