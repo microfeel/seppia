@@ -47,6 +47,7 @@ int KvPool::highest_live_page_id() const {
 int KvPool::evict_cached_above(int page_limit) {
     std::lock_guard lock(mu_);
     int evicted_pages = 0;
+    if (page_limit <= 0) release_sealed_checkpoints_locked(0);
     const auto node_has_high = [&](int32_t nid) noexcept {
         for (int32_t pid : nodes_[static_cast<std::size_t>(nid)].pages) {
             if (pid >= page_limit) return true;
@@ -186,6 +187,15 @@ void KvPool::verify_nodes_locked() const {
                               nid,
                           "KvPool::verify_invariants: checkpoint owner mismatch");
         }
+    }
+    for (std::size_t i = 0; i < sealed_checkpoints_.size(); ++i) {
+        const int32_t owner = checkpoint_owner_node_[i];
+        if (owner == k_invalid_node) continue;
+        require_logic(owner >= 0 && owner < static_cast<int32_t>(nodes_.size()) &&
+                          nodes_[static_cast<std::size_t>(owner)].is_alive &&
+                          !sealed_checkpoints_[i].tail_tokens.empty(),
+                      "KvPool::verify_invariants: sealed checkpoint owner mismatch");
+        ++counted_ckpts;
     }
     require_logic(counted_nodes == alive_radix_nodes_,
                   "KvPool::verify_invariants: alive_radix_nodes_ mismatch");

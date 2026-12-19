@@ -398,6 +398,84 @@ void test_leave_one_token_and_checkpointed_branch_mode() {
     pool.verify_invariants();
 }
 
+void test_sealed_checkpoint_reuses_only_immutable_pages() {
+    KvPool pool({.max_slots = 3,
+                 .reserved_max_pages = 128,
+                 .mapped_pages = 128,
+                 .checkpoint_slots = 3,
+                 .branch_mode = models::BranchMode::checkpointed,
+                 .isolation = tier::CacheIsolation::tenant,
+                 .kv_format = kv::Format::seal4});
+    constexpr uint64_t tenant = 21;
+    const std::vector<int32_t> tokens = make_tokens(1033);
+    const auto split = std::span<const int32_t>(tokens).first(1024);
+    const std::array images{tier::ImageDigest{.start_token = 900, .token_count = 16,
+                                              .sha256 = {1, 2, 3, 4}}};
+    const int32_t source = pool.admit_slot(1, {}, 64, tenant);
+    SEPPIA_TEST_CHECK(source >= 0);
+    SEPPIA_TEST_EQ(pool.seal_pages(source, split, images).newly_sealed_pages, 49);
+    const auto checkpoint = pool.attach_checkpoint(source, split, images);
+    SEPPIA_TEST_CHECK(checkpoint.is_newly_attached);
+    SEPPIA_TEST_EQ(checkpoint.shared_pages, 49);
+    SEPPIA_TEST_EQ(pool.attach_checkpoint(source, split, images).checkpoint_slot,
+                   checkpoint.checkpoint_slot);
+    const auto source_pages = pool.slot_pages(source);
+
+    const auto exact = pool.match_prefix(tokens, images, tenant);
+    SEPPIA_TEST_EQ(exact.reused_tokens, 1024);
+    SEPPIA_TEST_EQ(exact.checkpoint_slot, checkpoint.checkpoint_slot);
+    SEPPIA_TEST_EQ(exact.page_ids.size(), 49u);
+    SEPPIA_TEST_EQ(exact.private_prefix_pages(16), 15);
+    SEPPIA_TEST_EQ(pool.match_prefix(split, images, tenant).reused_tokens, 0);
+    SEPPIA_TEST_EQ(pool.match_prefix(tokens, images, tenant + 1).reused_tokens, 0);
+    auto other_image = images;
+    other_image[0].sha256[0] ^= 1;
+    SEPPIA_TEST_EQ(pool.match_prefix(tokens, other_image, tenant).reused_tokens, 0);
+    auto other_tokens = tokens;
+    other_tokens[1001] += 1;
+    SEPPIA_TEST_EQ(pool.match_prefix(other_tokens, images, tenant).reused_tokens, 0);
+
+    const int32_t a = pool.admit_slot(2, exact, 1 + exact.private_prefix_pages(16), tenant);
+    const int32_t b = pool.admit_slot(3, exact, 1 + exact.private_prefix_pages(16), tenant);
+    SEPPIA_TEST_CHECK(a >= 0 && b >= 0);
+    const auto a_pages = pool.slot_pages(a);
+    const auto b_pages = pool.slot_pages(b);
+    SEPPIA_TEST_EQ(a_pages.size(), 65u);
+    SEPPIA_TEST_EQ(b_pages.size(), 65u);
+    for (std::size_t i = 0; i < a_pages.size(); ++i) {
+        if (i < exact.page_ids.size()) {
+            SEPPIA_TEST_EQ(a_pages[i], source_pages[i]);
+            SEPPIA_TEST_EQ(b_pages[i], source_pages[i]);
+        } else {
+            SEPPIA_TEST_EQ(pool.page_refcount(a_pages[i]), 1);
+            SEPPIA_TEST_EQ(pool.page_refcount(b_pages[i]), 1);
+            SEPPIA_TEST_CHECK(a_pages[i] != b_pages[i]);
+        }
+    }
+    pool.release_slot(a);
+    pool.release_slot(b);
+    pool.release_slot(source);
+    pool.verify_invariants();
+
+    const int32_t short_slot = pool.admit_slot(4, {}, 4, tenant);
+    const auto short_split = split.first(64);
+    SEPPIA_TEST_EQ(pool.seal_pages(short_slot, short_split).newly_sealed_pages, 0);
+    const auto short_ck = pool.attach_checkpoint(short_slot, short_split);
+    SEPPIA_TEST_CHECK(short_ck.is_newly_attached);
+    pool.release_slot(short_slot);
+    const auto short_hit = pool.match_prefix(tokens, images, tenant);
+    SEPPIA_TEST_EQ(short_hit.reused_tokens, 1024);
+    const auto short_only = pool.match_prefix(std::span<const int32_t>(tokens).first(65), {}, tenant);
+    SEPPIA_TEST_CHECK(short_only.is_l1_hit() && short_only.page_ids.empty());
+    SEPPIA_TEST_EQ(short_only.reused_tokens, 64);
+    SEPPIA_TEST_EQ(short_only.private_prefix_pages(16), 4);
+
+    SEPPIA_TEST_EQ(pool.evict_cached_above(0), 49);
+    SEPPIA_TEST_EQ(pool.match_prefix(tokens, images, tenant).reused_tokens, 0);
+    SEPPIA_TEST_EQ(pool.stats().checkpoint_slots_used, 0);
+    pool.verify_invariants();
+}
+
 void test_32k_radix_lookup_latency() {
     KvPoolConfig cfg{};
     cfg.page_tokens = 16;
@@ -939,6 +1017,7 @@ int main() {
         test_two_image_identical_placeholder_isolation();
         test_tenant_isolation_modes();
         test_leave_one_token_and_checkpointed_branch_mode();
+        test_sealed_checkpoint_reuses_only_immutable_pages();
         test_32k_radix_lookup_latency();
         test_64_active_slots_and_preferred_slot();
         test_min_heap_lowest_page_allocation_and_tail_trim();

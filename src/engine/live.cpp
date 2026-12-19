@@ -1,5 +1,6 @@
 #include "engine/live.h"
 
+#include "core/check.h"
 #include "core/cuda_check.h"
 #include "core/heap.h"
 #include "core/log.h"
@@ -298,6 +299,7 @@ class LiveEngine final : public Engine {
             .host_ram_available_bytes = os::ram_available_bytes(),
             .kv_grow = cfg.kv_grow,
             .use_multi_slot_spec = resolved.options.use_multi_slot_spec,
+            .cache_is_enabled = resolved.options.cache_isolation != tier::CacheIsolation::off,
         };
         const std::size_t finalize_reserve = runtime_->finalize_reserve_bytes();
         const plan::PoolPlanResult plan_res =
@@ -408,6 +410,36 @@ class LiveEngine final : public Engine {
             }
             return {f, t};
         };
+        const std::size_t checkpoint_tail_bytes =
+            plan::sealed_checkpoint_tail_bytes(bspec, runtime_->kv_format());
+        if (checkpoint_tail_bytes > 0 && bspec.checkpoint_slots > 0 &&
+            loop_cfg.cache_isolation != tier::CacheIsolation::off) {
+            checkpoint_tail_capacity_ =
+                checkpoint_tail_bytes * static_cast<std::size_t>(bspec.checkpoint_slots);
+            checkpoint_tails_ = cuda::DeviceBuffer(checkpoint_tail_capacity_);
+            const auto tail_data = [this, checkpoint_tail_bytes](int32_t slot) {
+                return static_cast<std::byte*>(checkpoint_tails_.data()) +
+                       static_cast<std::size_t>(slot) * checkpoint_tail_bytes;
+            };
+            const auto packed_tail_bytes = [page_bytes = bspec.kv_page_bytes, checkpoint_tail_bytes](
+                                                std::span<const int32_t> pages) {
+                const std::size_t bytes = page_bytes * pages.size();
+                SEPPIA_CHECK(bytes > 0 && bytes <= checkpoint_tail_bytes,
+                             "engine: invalid sealed checkpoint tail size");
+                return bytes;
+            };
+            host_ops.save_checkpoint_tail =
+                [this, tail_data, packed_tail_bytes](int32_t slot, std::span<const int32_t> pages) {
+                    const std::size_t bytes = packed_tail_bytes(pages);
+                    const std::size_t saved =
+                        runtime_->pack_pages(pages, std::nullopt, tail_data(slot), bytes);
+                    SEPPIA_CHECK(saved == bytes, "engine: incomplete sealed checkpoint tail");
+                };
+            host_ops.restore_checkpoint_tail =
+                [this, tail_data, packed_tail_bytes](int32_t slot, std::span<const int32_t> pages) {
+                    runtime_->unpack_pages(pages, std::nullopt, tail_data(slot), packed_tail_bytes(pages));
+                };
+        }
         aux_park_stream_ = cuda::OwnedStream::create(true);
         park_handoff_ev_ = cuda::Event::create(cudaEventDisableTiming);
 
@@ -661,6 +693,7 @@ class LiveEngine final : public Engine {
                                "drafter does not support VMM RAM parking");
             return false;
         }
+        checkpoint_tails_.reset();
         {
             std::lock_guard lock(stats_mu_);
             parked_ = true;
@@ -675,11 +708,20 @@ class LiveEngine final : public Engine {
             if (!parked_) return true;
         }
         CUDA_CHECK(cudaSetDevice(device_index_));
+        cuda::DeviceBuffer checkpoint_tails;
+        if (checkpoint_tail_capacity_ > 0) {
+            try {
+                checkpoint_tails = cuda::DeviceBuffer(checkpoint_tail_capacity_);
+            } catch (const std::exception&) {
+                return false;
+            }
+        }
         if (!runtime_ || !runtime_->wake_from_ram()) return false;
         if (drafter_ && !drafter_->wake_from_ram()) {
             (void)runtime_->sleep_to_ram(0);
             return false;
         }
+        checkpoint_tails_ = std::move(checkpoint_tails);
         {
             std::lock_guard lock(stats_mu_);
             parked_ = false;
@@ -895,6 +937,8 @@ class LiveEngine final : public Engine {
     std::unique_ptr<tier::Store> store_;
     cuda::OwnedStream aux_park_stream_;
     cuda::Event park_handoff_ev_;
+    cuda::DeviceBuffer checkpoint_tails_;
+    std::size_t checkpoint_tail_capacity_ = 0;
     cuda::DeviceBuffer park_bounce_;
     cuda::PinnedHost park_pinned_stage_;
     bool park_pinned_stage_failed_ = false;
