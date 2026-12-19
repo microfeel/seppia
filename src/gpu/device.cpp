@@ -7,6 +7,7 @@
 #include <cuda_runtime.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <stdexcept>
 #include <string>
@@ -62,6 +63,29 @@ Facts read(int device_index) {
         f.mem_bw_gbps = (static_cast<std::size_t>(mem_clock_khz) * 2ULL *
                          static_cast<std::size_t>(bus_width_bits) / 8ULL) /
                         1000000ULL;
+    }
+
+    // Tegra DRIVE reports the GPU clock (1.53 GHz) as cudaDevAttrMemoryClockRate and
+    // under-reports effective DRAM bandwidth (Orin 40 GB/s, Thor 97 GB/s). That bogus
+    // value misclassifies integrated parts in DFlash2 and skews memory-vs-issue
+    // heuristics. Prefer an explicit override, otherwise use the known platform
+    // effective bandwidth for integrated parts.
+    bool mem_bw_overridden = false;
+    if (const char* env_bw = std::getenv("SEPPIA_MEM_BW_GBPS");
+        env_bw != nullptr && *env_bw != '\0') {
+        char* end = nullptr;
+        const long parsed = std::strtol(env_bw, &end, 10);
+        if (end != env_bw && *end == '\0' && parsed > 0) {
+            f.mem_bw_gbps = static_cast<std::size_t>(parsed);
+            mem_bw_overridden = true;
+        }
+    }
+    if (!mem_bw_overridden && prop.integrated != 0) {
+        if (f.cc() == 87) {
+            f.mem_bw_gbps = 204;
+        } else if (f.cc() == 101 || f.cc() == 110 || f.cc() == 121) {
+            f.mem_bw_gbps = 273;
+        }
     }
 
     f.l2_bytes = prop.l2CacheSize > 0 ? static_cast<std::size_t>(prop.l2CacheSize) : 0;
