@@ -35,7 +35,7 @@ namespace seppia::dflash2 {
 inline constexpr int k_max_block_size = 16;
 inline constexpr int k_max_batch_draft_slots = 16;
 inline constexpr int k_max_batch_draft_rows = 64;
-inline constexpr int k_max_batch_draft_graphs = 64;
+inline constexpr int k_max_batch_draft_graphs = 128;
 inline constexpr int k_max_batch_layers = 16;
 inline constexpr float k_draft_temp_scale = 0.80f;
 inline constexpr int k_max_top_k = 32;
@@ -49,7 +49,8 @@ inline constexpr int k_q4_topk_max_blocks = 256;
 inline constexpr int k_q4_max_top_k = 16;
 inline constexpr int k_shortlist_tier0 = 98304;
 inline constexpr int k_shortlist_hot_slots = 512;
-inline constexpr int k_max_shortlist_tiers = 4;
+inline constexpr int k_max_prefix_shortlist_tiers = 4;
+inline constexpr int k_max_shortlist_tiers = 7;
 inline constexpr std::size_t k_compact_q4_vram_headroom_bytes = std::size_t{256} << 20;
 inline constexpr int k_exl3_shortlist_hot_strips = 64;
 inline constexpr int k_exl3_shortlist_tail_strips = 4;
@@ -104,7 +105,7 @@ constexpr ShortlistTierPlan plan_shortlist_tiers(int valid_vocab, int selector_t
         return plan;
     }
     auto push_tier = [&](int v) {
-        if (plan.count >= k_max_shortlist_tiers - 1) return;
+        if (plan.count >= k_max_prefix_shortlist_tiers - 1) return;
         if (v <= k_shortlist_hot_slots + selector_top_k) return;
         if (v > valid_vocab - k_min_margin) return;
         if (plan.count > 0 &&
@@ -448,13 +449,15 @@ bool supports_compact_q4_head(const weights::Dense& w) noexcept;
 
 bool supports_q4_lm_head_topk(const weights::Dense& w, int m, int top_k) noexcept;
 
-void repack_to_q4_tiles(const weights::Dense& w, int max_rows, void* dst_q4_tiles, Stream stream);
+void repack_to_q4_tiles(const weights::Dense& w, int max_rows, void* dst_q4_tiles, Stream stream,
+                          const int32_t* prefix_row_map = nullptr);
 
 void prewarm_topk_attributes();
 
 void q4_lm_head_topk(const __nv_bfloat16* x, int m, int k, const void* q4_tiles, int prefix_vocab,
                      const weights::Dense& hot_w, int total_vocab, int top_k, int32_t* q8_qs_ws,
-                     float* q8_d_ws, float* stage_vals, int32_t* stage_ids, Stream stream);
+                     float* q8_d_ws, float* stage_vals, int32_t* stage_ids, Stream stream,
+                     int skip_at_tile = 0, int skip_delta_tiles = 0);
 
 void grouped_conv_add_norm(const __nv_bfloat16* x, const __nv_bfloat16* delta,
                            const __nv_bfloat16* base, const __nv_bfloat16* norm_w,
@@ -622,8 +625,8 @@ class DFlash2 final : public draft::Drafter {
     draft::Proposal override_proposal(std::span<const int32_t> tokens, Stream stream);
     void set_sampling(int32_t top_k, float top_p) noexcept override;
     bool supports_tree_mode() const noexcept override {
-        return cfg_.block_size == seppia::kernels::k_max_tree_nodes && max_tokens_ == 7 &&
-               cfg_.selector_top_k <= 16;
+        return allow_tree_mode_ && cfg_.block_size == seppia::kernels::k_max_tree_nodes &&
+               max_tokens_ == 7 && cfg_.selector_top_k <= 16;
     }
     void set_tree_mode(bool enabled, float tree_temp, float depth_decay,
                        int max_width) noexcept override;
@@ -637,6 +640,9 @@ class DFlash2 final : public draft::Drafter {
     void warm_slots(std::span<const int> slot_counts, int verify_row_cap, Stream stream,
                     std::size_t vram_floor_bytes = 0) override;
     void reset_slot(int32_t slot_id, Stream stream) override;
+    void init_slot_checkpoints(int count) override;
+    void save_slot_checkpoint(int32_t id, int32_t slot_id, int prefix_tokens, Stream stream) override;
+    bool restore_slot_checkpoint(int32_t id, int32_t slot_id, int prefix_tokens, Stream stream) override;
     void retain_slot_prefix(int32_t slot_id, int prefix_tokens, Stream stream) override;
     void observe_slot(int32_t slot_id, int start_token_pos, std::span<const int32_t> tokens,
                       const uint16_t* taps_bf16_dev, Stream stream) override;
@@ -662,6 +668,9 @@ class DFlash2 final : public draft::Drafter {
         int prefix_strips = 0;
         int map_strips = 0;
         int32_t* strip_map_dev = nullptr;
+        int q4_skip_at_tile = 0;
+        int q4_skip_delta_tiles = 0;
+        int q4_required_vocab = 0;
     };
 
     void init_shortlist(Stream stream);
@@ -742,10 +751,12 @@ class DFlash2 final : public draft::Drafter {
     int shortlist_pin_phase_ = 0;
     int32_t* shortlist_map_dev_ = nullptr;
     cuda::PinnedHost shortlist_hot_pinned_{};
-    std::vector<uint8_t> hot_mask_;
+    std::vector<uint16_t> hot_mask_;
     std::array<std::array<int32_t, k_shortlist_hot_slots>, k_max_shortlist_tiers - 1> hot_ring_{};
     std::array<int, k_max_shortlist_tiers - 1> hot_cursor_{};
+    std::array<int, k_max_shortlist_tiers - 1> hot_init_base_{};
     std::array<uint32_t, k_max_shortlist_tiers - 1> hot_gen_{};
+    bool segmented_shortlist_ = false;
     int obs_count_ = 0;
     int win_pos_ = 0;
     std::array<uint32_t, k_max_shortlist_tiers - 1> miss_mask_{};
@@ -759,10 +770,19 @@ class DFlash2 final : public draft::Drafter {
         std::array<std::array<int32_t, k_shortlist_hot_slots>, k_max_shortlist_tiers - 1> hot_ring{};
     };
 
+    ShortlistState shortlist_state() const noexcept;
+    void restore_shortlist_state(const ShortlistState& saved) noexcept;
     void rebuild_hot_mask() noexcept;
     bool parse_checkpoint_meta(std::span<const int32_t> ctx_tokens, int& out_length,
                                ShortlistState& out_state) const noexcept;
 
+    struct SlotCheckpoint {
+        int prefix_tokens = 0;
+        bool has_solo_shortlist = false;
+        ShortlistState shortlist{};
+    };
+    cuda::DeviceBuffer slot_checkpoint_rings_;
+    std::vector<SlotCheckpoint> slot_checkpoints_;
     ShortlistState ckpt_shortlist_{};
     std::vector<int32_t> ckpt_ctx_meta_;
 
@@ -772,6 +792,7 @@ class DFlash2 final : public draft::Drafter {
     bool graph_ready_ = false;
     bool tree_graph_ready_ = false;
 
+    bool allow_tree_mode_ = true;
     bool tree_mode_ = false;
     float tree_temp_ = 0.0f;
     float tree_depth_decay_ = 0.95f;

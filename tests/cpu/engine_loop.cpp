@@ -23,8 +23,9 @@ using namespace seppia;
 
 class FakeBatchRuntime final : public models::ModelRuntime {
   public:
-    explicit FakeBatchRuntime(models::BatchSpec spec, int max_ctx = 4096)
-        : spec_(spec), max_ctx_(max_ctx) {
+    explicit FakeBatchRuntime(models::BatchSpec spec, int max_ctx = 4096,
+                              kv::Format format = kv::Format::fp8)
+        : spec_(spec), max_ctx_(max_ctx), format_(format) {
         cfg_ = ModelConfig::inkling2_mini();
         cfg_.vocab_size = 1024;
     }
@@ -39,7 +40,7 @@ class FakeBatchRuntime final : public models::ModelRuntime {
     std::string_view family_name() const noexcept override { return "fake_batch"; }
     int vocab_size() const noexcept override { return cfg_.vocab_size; }
     int max_ctx_tokens() const noexcept override { return max_ctx_; }
-    kv::Format kv_format() const noexcept override { return kv::Format::fp8; }
+    kv::Format kv_format() const noexcept override { return format_; }
     bool has_vision() const noexcept override { return has_vision_override; }
     image::GridSpec vision_grid() const noexcept override {
         return has_vision_override ? image::GridSpec{.tile_px = 32} : image::GridSpec{};
@@ -352,6 +353,7 @@ class FakeBatchRuntime final : public models::ModelRuntime {
     weights::Policy policy_{};
     models::BatchSpec spec_{};
     int max_ctx_ = 4096;
+    kv::Format format_;
     draft::Drafter* drafter_ = nullptr;
     std::array<int, 2> widths_{1, 4};
     std::vector<SlotState> slot_state_;
@@ -374,6 +376,12 @@ class FakeMultiSlotDrafter final : public draft::Drafter {
         last_neural_slots = neural_slots;
         last_suffix_slots = suffix_slots;
         tags_.assign(static_cast<std::size_t>(std::max(1, neural_slots)), 0);
+    }
+    void save_slot_checkpoint(int32_t id, int32_t slot, int prefix_tokens, Stream) override {
+        if (on_checkpoint_save) on_checkpoint_save(id, slot, prefix_tokens);
+    }
+    bool restore_slot_checkpoint(int32_t id, int32_t slot, int prefix_tokens, Stream) override {
+        return on_checkpoint_restore && on_checkpoint_restore(id, slot, prefix_tokens);
     }
     void reset_slot(int32_t slot_id, Stream) override {
         if (slot_id >= 0 && static_cast<std::size_t>(slot_id) < tags_.size()) {
@@ -424,6 +432,8 @@ class FakeMultiSlotDrafter final : public draft::Drafter {
     bool adopt_checkpoint(std::span<const int32_t>, Stream) override { return true; }
 
     draft::SlotCaps caps_override{32, 64, 3};
+    std::function<void(int32_t, int32_t, int)> on_checkpoint_save;
+    std::function<bool(int32_t, int32_t, int)> on_checkpoint_restore;
     std::function<void(draft::Source)> on_propose;
     int init_slots_calls = 0;
     int last_neural_slots = 0;
@@ -683,6 +693,135 @@ void test_loop_checkpoint_warm_and_clear_caches() {
         p, 4, Sampling{}, {}, [](std::span<const int32_t>) { return true; }, {},
         [&](int r, int) { reused = r; });
     SEPPIA_TEST_EQ(reused, 0);
+}
+
+void test_loop_draft_checkpoint_requires_a_complete_prefix() {
+    const models::BatchSpec spec{.branch_mode = models::BranchMode::checkpointed,
+                                 .page_tokens = 16,
+                                 .min_prefix_align_tokens = 16,
+                                 .max_slots = 2,
+                                 .max_kv_pages = 192,
+                                 .mapped_kv_pages = 192,
+                                 .checkpoint_slots = 2};
+    FakeBatchRuntime runtime(spec, 4096, kv::Format::seal4);
+    runtime.init_batch_pool({2, 192, 192, 2, 0});
+    FakeMultiSlotDrafter drafter;
+    drafter.caps_override = {.max_neural_slots = 2, .neural_checkpoint_bytes = 1};
+    drafter.init_slots(2, 0, nullptr);
+
+    std::vector<int> saves;
+    std::vector<int> restores;
+    std::array<int, 2> positions{};
+    bool allow_restore = true;
+    drafter.on_checkpoint_save = [&](int32_t id, int32_t, int tokens) {
+        SEPPIA_TEST_CHECK(tokens == 0 || !runtime.draft_prompt_pending);
+        positions.at(static_cast<std::size_t>(id)) = tokens;
+        saves.push_back(tokens);
+    };
+    drafter.on_checkpoint_restore = [&](int32_t id, int32_t, int tokens) {
+        restores.push_back(tokens);
+        return allow_restore && positions.at(static_cast<std::size_t>(id)) == tokens;
+    };
+    engine::LoopHostOps ops{};
+    ops.save_checkpoint_tail = [](int32_t, std::span<const int32_t>) {};
+    ops.restore_checkpoint_tail = [](int32_t, std::span<const int32_t>) {};
+    engine::Loop loop(runtime, &drafter, nullptr, {}, ops);
+
+    std::vector<int32_t> base(1033, 15);
+    std::vector<int32_t> extended(1105, 16);
+    std::copy_n(base.begin(), 1024, extended.begin());
+    const auto generate = [&](std::span<const int32_t> ids) {
+        Prompt prompt{};
+        prompt.ids = ids;
+        return loop.generate(prompt, 1, Sampling{}, {},
+                             [](std::span<const int32_t>) { return true; });
+    };
+    SEPPIA_TEST_EQ(generate(base).reused_tokens, 0);
+    SEPPIA_TEST_CHECK((saves == std::vector<int>{1024}));
+    SEPPIA_TEST_EQ(generate(base).reused_tokens, 1024);
+    SEPPIA_TEST_CHECK((restores == std::vector<int>{1024}));
+    SEPPIA_TEST_EQ(saves.size(), 1u);
+
+    allow_restore = false;
+    SEPPIA_TEST_EQ(generate(extended).reused_tokens, 1024);
+    SEPPIA_TEST_CHECK((saves == std::vector<int>{1024, 0}));
+    allow_restore = true;
+    SEPPIA_TEST_EQ(generate(extended).reused_tokens, 1104);
+    SEPPIA_TEST_CHECK((restores == std::vector<int>{1024, 1024, 1104}));
+    loop.kv_pool().verify_invariants();
+}
+
+void test_loop_sealed_checkpoint_copies_tail_and_resumes() {
+    const models::BatchSpec spec{.branch_mode = models::BranchMode::checkpointed,
+                                 .page_tokens = 16,
+                                 .min_prefix_align_tokens = 16,
+                                 .max_slots = 2,
+                                 .max_kv_pages = 128,
+                                 .mapped_kv_pages = 128,
+                                 .checkpoint_slots = 2};
+    FakeBatchRuntime runtime(spec, 4096, kv::Format::seal4);
+    runtime.init_batch_pool({2, 128, 128, 2, 0});
+
+    std::vector<int32_t> starts;
+    runtime.on_prefill = [&](const models::PrefillRequest& req) {
+        starts.push_back(req.start_pos);
+    };
+
+    std::vector<int32_t> saved_pages;
+    std::vector<int32_t> restored_pages;
+    int saved_slot = -1;
+    int restored_slot = -1;
+    bool fail_restore = false;
+    engine::LoopHostOps ops{};
+    ops.save_checkpoint_tail = [&](int32_t slot, std::span<const int32_t> pages) {
+        saved_slot = slot;
+        saved_pages.assign(pages.begin(), pages.end());
+    };
+    ops.restore_checkpoint_tail = [&](int32_t slot, std::span<const int32_t> pages) {
+        if (fail_restore) throw std::runtime_error("test checkpoint restore");
+        restored_slot = slot;
+        restored_pages.assign(pages.begin(), pages.end());
+    };
+    engine::Loop loop(runtime, nullptr, nullptr, {}, ops);
+
+    const std::vector<int32_t> tokens(1033, 15);
+    Prompt prompt{};
+    prompt.ids = tokens;
+    const auto generate = [&] {
+        return loop.generate(prompt, 1, Sampling{}, {},
+                             [](std::span<const int32_t>) { return true; });
+    };
+    const auto cold = generate();
+    SEPPIA_TEST_EQ(cold.reused_tokens, 0);
+    SEPPIA_TEST_CHECK((starts == std::vector<int32_t>{0, 1024}));
+    SEPPIA_TEST_EQ(saved_pages.size(), 15u);
+    SEPPIA_TEST_CHECK(saved_slot >= 0);
+
+    starts.clear();
+    const auto warm = generate();
+    SEPPIA_TEST_CHECK(warm.reuse == ReuseMode::checkpoint);
+    SEPPIA_TEST_EQ(warm.reused_tokens, 1024);
+    SEPPIA_TEST_CHECK((starts == std::vector<int32_t>{1024}));
+    SEPPIA_TEST_EQ(restored_slot, saved_slot);
+    SEPPIA_TEST_EQ(restored_pages.size(), 15u);
+    SEPPIA_TEST_EQ(runtime.copy_slot_calls, 2);
+    loop.kv_pool().verify_invariants();
+
+    fail_restore = true;
+    bool failed = false;
+    try {
+        (void)generate();
+    } catch (const std::runtime_error&) {
+        failed = true;
+    }
+    SEPPIA_TEST_CHECK(failed);
+    SEPPIA_TEST_EQ(loop.kv_pool().stats().active_slots, 0);
+    SEPPIA_TEST_EQ(loop.kv_pool().stats().checkpoint_slots_used, 0);
+    fail_restore = false;
+    SEPPIA_TEST_EQ(generate().reused_tokens, 0);
+
+    loop.clear_caches();
+    SEPPIA_TEST_EQ(generate().reused_tokens, 0);
 }
 
 models::BatchSpec make_qwen4_capability_spec() noexcept {
@@ -3132,6 +3271,8 @@ int main() {
         test_loop_concurrent_c8_and_spec_verify();
         test_loop_slot_error_isolation_and_preemption();
         test_loop_checkpoint_warm_and_clear_caches();
+        test_loop_sealed_checkpoint_copies_tail_and_resumes();
+        test_loop_draft_checkpoint_requires_a_complete_prefix();
         test_loop_sequential_shared_prefix_solo_and_paged_spec();
         test_loop_dormant_constraint_and_idle_slot0_extend();
         test_loop_3tier_warm_bg_park_force_park_and_restart();

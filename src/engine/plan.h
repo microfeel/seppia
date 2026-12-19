@@ -50,10 +50,13 @@ struct RuntimePoolOptions {
     std::size_t host_ram_available_bytes = 0;
     bool kv_grow = true;
     bool use_multi_slot_spec = true;
+    bool cache_is_enabled = true;
 };
 static_assert(std::is_trivially_copyable_v<RuntimePoolOptions>);
 
 PoolPlanResult pool(const PoolPlanInput& in) noexcept;
+
+std::size_t sealed_checkpoint_tail_bytes(const models::BatchSpec& spec, kv::Format format) noexcept;
 
 PoolPlanResult init_runtime_pool(models::ModelRuntime& runtime, draft::Drafter* drafter,
                                  const RuntimePoolOptions& opts);

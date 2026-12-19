@@ -265,15 +265,30 @@ PoolPlanResult pool(const PoolPlanInput& in) noexcept {
     return out;
 }
 
+std::size_t sealed_checkpoint_tail_bytes(const models::BatchSpec& spec, kv::Format format) noexcept {
+    if (!kv::is_sealed(format) || spec.branch_mode != models::BranchMode::checkpointed ||
+        spec.page_tokens <= 0) {
+        return 0;
+    }
+    return static_cast<std::size_t>(math::ceil_div(kv::k_seal_eff_tail_tokens, spec.page_tokens)) *
+           spec.kv_page_bytes;
+}
+
 PoolPlanResult init_runtime_pool(models::ModelRuntime& runtime, draft::Drafter* drafter,
                                  const RuntimePoolOptions& opts) {
     PoolPlanInput plan_in{};
     plan_in.spec = runtime.batch_spec();
+    plan_in.draft_caps = drafter ? drafter->slot_caps() : draft::SlotCaps{};
+    if (!opts.cache_is_enabled) {
+        plan_in.spec.checkpoint_slots = 0;
+    } else if (plan_in.spec.checkpoint_bytes > 0) {
+        plan_in.spec.checkpoint_bytes += sealed_checkpoint_tail_bytes(plan_in.spec, runtime.kv_format()) +
+                                         plan_in.draft_caps.neural_checkpoint_bytes;
+    }
     if (opts.plan_recommended_max_slots > 0) {
         plan_in.spec.recommended_max_slots =
             std::min(plan_in.spec.recommended_max_slots, opts.plan_recommended_max_slots);
     }
-    plan_in.draft_caps = drafter ? drafter->slot_caps() : draft::SlotCaps{};
     plan_in.requested_max_batch_slots = opts.requested_max_batch_slots;
     plan_in.target_ctx_tokens = opts.target_ctx_tokens;
     plan_in.free_vram_bytes = opts.free_vram_bytes;
@@ -287,6 +302,7 @@ PoolPlanResult init_runtime_pool(models::ModelRuntime& runtime, draft::Drafter* 
     runtime.init_batch_pool(res.pool);
     if (drafter != nullptr) {
         drafter->init_slots(res.fitted_neural_slots, res.fitted_suffix_slots, runtime.stream());
+        drafter->init_slot_checkpoints(res.pool.checkpoint_slots);
     }
     return res;
 }
