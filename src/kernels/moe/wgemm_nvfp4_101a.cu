@@ -535,6 +535,7 @@ void run_grouped_nvfp4_101a(const void* codes, const void* scales, const float* 
     static cudaEvent_t t_ev[12]{};
     static bool t_inited = false;
     static double t_acc[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};  // plan,repack,gather,gemm,post,wall
+    static double h_acc[5] = {0.0, 0.0, 0.0, 0.0, 0.0};     // prefix,can,ws,init,run
     static int t_calls = 0;
     auto t_wall0 = std::chrono::steady_clock::now();
     auto t_begin = [&](int idx) {
@@ -618,7 +619,7 @@ void run_grouped_nvfp4_101a(const void* codes, const void* scales, const float* 
     t_end(1);
 
     t_begin(2);
-    const int row_blocks = std::min(state.max_pad_rows, 256);
+    const int row_blocks = std::min(state.max_pad_rows, 1024);
     gather_nvfp4_rows_kernel<<<row_blocks, 128, 0, stream>>>(
         q_codes, q_scales, q_factors, k_is_up ? work.pair_token : nullptr, state.row_pair,
         state.row_base, state.total_pad_rows, state.a_codes, state.a_scales, state.a_factors, K);
@@ -658,16 +659,27 @@ void run_grouped_nvfp4_101a(const void* codes, const void* scales, const float* 
         scheduler};
 
     static CutlassGemm gemm;
+    auto h_c0 = std::chrono::steady_clock::now();
+    if (t_on) {
+        h_acc[0] += std::chrono::duration<double, std::milli>(h_c0 - t_wall0).count();
+    }
     auto status = gemm.can_implement(arguments);
     SEPPIA_CHECK(status == cutlass::Status::kSuccess,
                  "wgemm_nvfp4_101a: CUTLASS can_implement failed");
+    auto h_c1 = std::chrono::steady_clock::now();
     const std::size_t ws_size = CutlassGemm::get_workspace_size(arguments);
+    auto h_c2 = std::chrono::steady_clock::now();
+    if (t_on) {
+        h_acc[1] += std::chrono::duration<double, std::milli>(h_c1 - h_c0).count();
+        h_acc[2] += std::chrono::duration<double, std::milli>(h_c2 - h_c1).count();
+    }
     if (ws_size > state.cutlass_ws_bytes) {
         if (state.cutlass_ws != nullptr) CUDA_CHECK(cudaFree(state.cutlass_ws));
         CUDA_CHECK(cudaMalloc(&state.cutlass_ws, ws_size));
         state.cutlass_ws_bytes = ws_size;
     }
     t_begin(3);
+    auto h_c3 = std::chrono::steady_clock::now();
     status = gemm.initialize(arguments, state.cutlass_ws, stream);
     if (status != cutlass::Status::kSuccess) {
         std::size_t free_b = 0, total_b = 0;
@@ -679,9 +691,15 @@ void run_grouped_nvfp4_101a(const void* codes, const void* scales, const float* 
     }
     SEPPIA_CHECK(status == cutlass::Status::kSuccess,
                  "wgemm_nvfp4_101a: CUTLASS initialize failed");
+    auto h_c4 = std::chrono::steady_clock::now();
     status = gemm.run(stream);
     SEPPIA_CHECK(status == cutlass::Status::kSuccess,
                  "wgemm_nvfp4_101a: CUTLASS run failed");
+    auto h_c5 = std::chrono::steady_clock::now();
+    if (t_on) {
+        h_acc[3] += std::chrono::duration<double, std::milli>(h_c4 - h_c3).count();
+        h_acc[4] += std::chrono::duration<double, std::milli>(h_c5 - h_c4).count();
+    }
     t_end(3);
 
     const int post_blocks = std::min(state.max_pad_rows, 1024);
@@ -712,10 +730,13 @@ void run_grouped_nvfp4_101a(const void* codes, const void* scales, const float* 
             const double host = wall - t_acc[0] - t_acc[1] - t_acc[2] - t_acc[3] - t_acc[4];
             std::fprintf(stderr,
                          "[qwen4:moe101a %s] calls=40 plan=%.1fms repack=%.1fms gather=%.1fms "
-                         "gemm=%.1fms post=%.1fms host/other=%.1fms wall=%.1fms (avg %.2fms/call)\n",
+                         "gemm=%.1fms post=%.1fms host/other=%.1fms [prefix=%.1f can=%.1f ws=%.1f "
+                         "init_cpu=%.1f run_call=%.1f] wall=%.1fms (avg %.2fms/call)\n",
                          k_is_up ? "up" : "down", t_acc[0], t_acc[1], t_acc[2], t_acc[3],
-                         t_acc[4], host, wall, wall / 40.0);
+                         t_acc[4], host, h_acc[0], h_acc[1], h_acc[2], h_acc[3], h_acc[4], wall,
+                         wall / 40.0);
             t_acc[0] = t_acc[1] = t_acc[2] = t_acc[3] = t_acc[4] = t_acc[5] = 0.0;
+            for (double& v : h_acc) v = 0.0;
         }
     }
 }
