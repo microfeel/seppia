@@ -6,6 +6,7 @@ option(SEPPIA_ENABLE_CUDA "Build CUDA backend, kernels, and GPU tests" ON)
 option(SEPPIA_BUILD_TESTS "Build Seppia test targets" ON)
 option(SEPPIA_BUILD_CLI "Build Seppia CLI binary" ON)
 option(SEPPIA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors on Seppia targets" OFF)
+set(SEPPIA_CUTLASS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../cutlass" CACHE PATH "CUTLASS root dir (include/ and tools/util/include/) for sm_101a kernels")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,6 +15,7 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(SEPPIA_HAS_SM120A_ENABLED OFF)
+set(SEPPIA_HAS_SM101A_ENABLED OFF)
 if(SEPPIA_ENABLE_CUDA)
   enable_language(CUDA)
   set(CMAKE_CUDA_STANDARD 20)
@@ -33,6 +35,18 @@ if(SEPPIA_ENABLE_CUDA)
   list(REMOVE_DUPLICATES _seppia_120a_archs)
   if(_seppia_120a_archs AND CMAKE_CUDA_COMPILER_VERSION VERSION_GREATER_EQUAL "12.8")
     set(SEPPIA_HAS_SM120A_ENABLED ON)
+  endif()
+
+  set(_seppia_101a_enabled OFF)
+  foreach(_arch IN LISTS CMAKE_CUDA_ARCHITECTURES)
+    if(_arch MATCHES "^101($|-)")
+      set(_seppia_101a_enabled ON)
+    endif()
+  endforeach()
+  if(_seppia_101a_enabled AND CMAKE_CUDA_COMPILER_VERSION VERSION_GREATER_EQUAL "12.8")
+    set(SEPPIA_HAS_SM101A_ENABLED ON)
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/kernels/moe/wgemm.cu"
+      PROPERTIES COMPILE_DEFINITIONS "SEPPIA_HAS_SM101A=1")
   endif()
 endif()
 
@@ -138,8 +152,24 @@ function(seppia_configure_120a_target target)
   seppia_apply_warnings(${target})
 endfunction()
 
+function(seppia_configure_101a_target target)
+  set_target_properties(${target} PROPERTIES
+    CUDA_SEPARABLE_COMPILATION OFF
+    CUDA_ARCHITECTURES OFF
+  )
+  target_compile_options(${target} PRIVATE
+    "$<$<COMPILE_LANGUAGE:CUDA>:-gencode=arch=compute_101a,code=sm_101a>"
+    "$<$<COMPILE_LANGUAGE:CUDA>:--expt-relaxed-constexpr>"
+    "$<$<COMPILE_LANGUAGE:CUDA>:-w>"
+  )
+  seppia_apply_warnings(${target})
+endfunction()
+
 macro(seppia_static_library name)
   set(_seppia_sources ${ARGN})
+  set(_seppia_101a_sources ${_seppia_sources})
+  list(FILTER _seppia_sources EXCLUDE REGEX "_101a\\.cu$")
+  list(FILTER _seppia_101a_sources INCLUDE REGEX "_101a\\.cu$")
   set(_seppia_120a_sources ${_seppia_sources})
   list(FILTER _seppia_sources EXCLUDE REGEX "_120a\\.cu$")
   list(FILTER _seppia_120a_sources INCLUDE REGEX "_120a\\.cu$")
@@ -161,6 +191,24 @@ macro(seppia_static_library name)
       target_link_libraries(${name}_120a PRIVATE seppia_core_cuda)
     endif()
     target_sources(${name} PRIVATE $<TARGET_OBJECTS:${name}_120a>)
+  endif()
+  if(_seppia_101a_sources AND SEPPIA_HAS_SM101A_ENABLED)
+    add_library(${name}_101a OBJECT ${_seppia_101a_sources})
+    target_include_directories(${name}_101a PRIVATE
+      ${PROJECT_SOURCE_DIR}/include
+      ${PROJECT_SOURCE_DIR}/src
+    )
+    if(EXISTS "${SEPPIA_CUTLASS_DIR}/include")
+      target_include_directories(${name}_101a PRIVATE
+        "${SEPPIA_CUTLASS_DIR}/include"
+        "${SEPPIA_CUTLASS_DIR}/tools/util/include"
+      )
+    endif()
+    seppia_configure_101a_target(${name}_101a)
+    if(TARGET seppia_core_cuda)
+      target_link_libraries(${name}_101a PRIVATE seppia_core_cuda)
+    endif()
+    target_sources(${name} PRIVATE $<TARGET_OBJECTS:${name}_101a>)
   endif()
 endmacro()
 
@@ -560,6 +608,7 @@ if(SEPPIA_ENABLE_CUDA)
     src/kernels/moe/wgemm_fp8.cu
     src/kernels/moe/wgemm_int8.cu
     src/kernels/moe/wgemm_q8.cu
+    src/kernels/moe/wgemm_nvfp4_101a.cu
   )
   seppia_link(seppia_kernels_moe PUBLIC seppia_kernels_common seppia_core_cuda)
 

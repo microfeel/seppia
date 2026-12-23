@@ -14,7 +14,11 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace seppia::kernels::nvfp4 {
+#ifndef SEPPIA_NVFP4_NS
+#define SEPPIA_NVFP4_NS nvfp4
+#endif
+
+namespace seppia::kernels::SEPPIA_NVFP4_NS {
 
 inline constexpr float k_e2m1_max = 6.0f;
 inline constexpr float k_e4m3_max = 448.0f;
@@ -88,7 +92,7 @@ __device__ __forceinline__ void e4m3x2_to_bf16x2_splat(uint16_t s, __nv_bfloat16
 #endif
 }
 
-#if SEPPIA_HAS_SM120_FAMILY
+#if SEPPIA_HAS_SM120_FAMILY || SEPPIA_HAS_SM101A_FAMILY
 // cvt.rn.satfinite.e2m1x2.f32 packs 2nd source into low nibble and 1st source into high nibble.
 __device__ __forceinline__ uint32_t f32x8_to_e2m1x8(float f0, float f1, float f2, float f3,
                                                     float f4, float f5, float f6, float f7) {
@@ -134,7 +138,7 @@ __device__ __forceinline__ uint32_t quantize_bf16x8_to_e2m1x8(const uint4& v, fl
     for (int i = 0; i < 8; ++i) {
         f[i] = isfinite(f[i]) ? (f[i] * inv_q) : 0.0f;
     }
-#if SEPPIA_HAS_SM120_FAMILY
+#if SEPPIA_HAS_SM120_FAMILY || SEPPIA_HAS_SM101A_FAMILY
     return f32x8_to_e2m1x8(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]);
 #else
     (void)f;
@@ -168,4 +172,4 @@ void launch_quantize_bf16(const uint16_t* x_bf16, int rows, int cols, uint8_t* o
                           uint8_t* out_scales, float* out_factors, cudaStream_t stream,
                           const char* tag);
 
-}  // namespace seppia::kernels::nvfp4
+}  // namespace seppia::kernels::SEPPIA_NVFP4_NS
