@@ -7,6 +7,8 @@
 #include <cuda_fp16.h>
 
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <type_traits>
 
 namespace seppia::kernels::gdn {
@@ -1489,15 +1491,43 @@ void prefill_conv(const Shape& shape, const PrefillConvArgs& args, cudaStream_t 
     const __nv_bfloat16* const v_ptr = args.qkv + 2 * shape.key_dim();
     const int dv = pick_gdn_dv(shape.v_heads, args.sms);
 
+    const bool t_on = []() {
+        const char* v = std::getenv("SEPPIA_PHASE_TIMING");
+        return v != nullptr && v[0] != '0' && v[0] != '\0';
+    }();
+    static cudaEvent_t t_ev[6]{};
+    static bool t_inited = false;
+    static double t_acc[3] = {0.0, 0.0, 0.0};  // prepare, chunk, hist
+    static int t_calls = 0;
+    auto t_begin = [&](int idx) {
+        if (!t_on) return;
+        if (!t_inited) {
+            for (auto& e : t_ev) CUDA_CHECK(cudaEventCreate(&e));
+            t_inited = true;
+        }
+        CUDA_CHECK(cudaEventRecord(t_ev[idx * 2], stream));
+    };
+    auto t_end = [&](int idx) {
+        if (!t_on) return;
+        CUDA_CHECK(cudaEventRecord(t_ev[idx * 2 + 1], stream));
+        CUDA_CHECK(cudaEventSynchronize(t_ev[idx * 2 + 1]));
+        float ms = 0.0f;
+        CUDA_CHECK(cudaEventElapsedTime(&ms, t_ev[idx * 2], t_ev[idx * 2 + 1]));
+        t_acc[idx] += static_cast<double>(ms);
+    };
+
     dispatch_bool(shape.head_map == HeadMap::tiled, [&](auto tiled_c) {
         constexpr bool k_tiled = decltype(tiled_c)::value;
+        t_begin(0);
         gdn_prepare_kernel<k_tiled, true, true><<<prep_grid, k_prep_threads, 0, stream>>>(
             args.qkv, nullptr, args.qkv_stride, 0, args.conv_w, args.conv_state_in, nullptr,
             nullptr, args.a, args.b, args.ba_stride, args.a_log, args.dt_bias, args.a_is_neg_exp,
             wv.ctrl_buf, wv.qk_buf, shape.k_heads, shape.v_heads, shape.v_per_k(), args.tokens,
             wv.num_chunks, shape.rms_eps);
         CUDA_CHECK(cudaGetLastError());
+        t_end(0);
 
+        t_begin(1);
         if (dv == 16) {
             launch_gdn_chunk_dv<16, float, __nv_bfloat16, k_tiled, true>(
                 shape, wv, v_ptr, args.qkv_stride, args.conv_w, args.conv_state_in, args.state_in,
@@ -1507,14 +1537,24 @@ void prefill_conv(const Shape& shape, const PrefillConvArgs& args, cudaStream_t 
                 shape, wv, v_ptr, args.qkv_stride, args.conv_w, args.conv_state_in, args.state_in,
                 args.state_out, args.out, args.tokens, stream);
         }
+        t_end(1);
     });
 
     if (args.conv_state_out != nullptr) {
         const unsigned hist_grid = static_cast<unsigned>(math::ceil_div(qkv_dim, 256));
+        t_begin(2);
         gdn_conv_hist_kernel<<<hist_grid, 256, 0, stream>>>(
             args.qkv, args.qkv_stride, args.conv_state_in, args.conv_state_out, args.tokens,
             qkv_dim);
         CUDA_CHECK(cudaGetLastError());
+        t_end(2);
+    }
+    if (t_on && ++t_calls % 30 == 0) {
+        const double tot = t_acc[0] + t_acc[1] + t_acc[2];
+        std::fprintf(stderr,
+                     "[qwen4:gdn_prefill] calls=30 prepare=%.1fms chunk=%.1fms hist=%.1fms total=%.1fms (dv=%d)\n",
+                     t_acc[0], t_acc[1], t_acc[2], tot, dv);
+        t_acc[0] = t_acc[1] = t_acc[2] = 0.0;
     }
 }
 

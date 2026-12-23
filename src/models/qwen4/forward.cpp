@@ -38,7 +38,7 @@ namespace {
 // Measures ple / attention(+hc) / moe(+hc) via CUDA events on the main stream only
 // during prefill (never during decode graph capture).
 struct Qwen4PhaseTiming {
-    static constexpr int kPhases = 16;
+    static constexpr int kPhases = 20;
     bool on = false;
     bool inited = false;
     cudaEvent_t start[kPhases]{};
@@ -94,13 +94,14 @@ struct Qwen4PhaseTiming {
         std::fprintf(stderr,
                      "[qwen4:phase] tokens=%d layers=%d chunk_total=%.1fms (%.0f tok/s) | "
                      "ple=%.1f(%.0f%%) attn+hc=%.1f(%.0f%%) "
-                     "[qsa=%.1f (proj=%.1f prep=%.1f sel=%.1f attn=%.1f out=%.1f) gdn=%.1f "
-                     "hcmix=%.1f] moe+hc=%.1f(%.0f%%) [shared=%.1f experts=%.1f hcpost=%.1f "
-                     "other=%.1f] other=%.1f(%.0f%%)\n",
+                     "[qsa=%.1f (proj=%.1f prep=%.1f sel=%.1f attn=%.1f out=%.1f) "
+                     "gdn=%.1f (proj=%.1f core=%.1f norm=%.1f out=%.1f) hcmix=%.1f] "
+                     "moe+hc=%.1f(%.0f%%) [shared=%.1f experts=%.1f hcpost=%.1f other=%.1f] "
+                     "other=%.1f(%.0f%%)\n",
                      tokens, layers, t, tokens / (t / 1000.0), ms[0], 100.0 * ms[0] / denom,
                      ms[1], 100.0 * ms[1] / denom, ms[3], ms[5], ms[6], ms[7], ms[8], ms[9], ms[4],
-                     hc_mix, ms[2], 100.0 * ms[2] / denom, ms[10], ms[11], ms[12], moe_other,
-                     t - sum, 100.0 * (t - sum) / denom);
+                     ms[13], ms[14], ms[15], ms[16], hc_mix, ms[2], 100.0 * ms[2] / denom,
+                     ms[10], ms[11], ms[12], moe_other, t - sum, 100.0 * (t - sum) / denom);
         for (double& v : ms) v = 0.0;
     }
 };
@@ -1868,6 +1869,9 @@ nn::Tensor<__nv_bfloat16> Qwen4Runtime::run_gdn_layer(
     const int qkv_dim = shape.qkv_dim();
     const int val_dim = shape.value_dim();
     const int key_dim = shape.key_dim();
+    Qwen4PhaseTiming& pt = qwen4_phase_timing();
+    const bool pt_on = pt.on && is_prefill;
+    if (pt_on) pt.begin(13, c.stream);
 
     auto out = hc_write == nullptr ? c.alloc<__nv_bfloat16>(tokens, hidden)
                                    : nn::Tensor<__nv_bfloat16>{};
@@ -2000,6 +2004,7 @@ nn::Tensor<__nv_bfloat16> Qwen4Runtime::run_gdn_layer(
         a = {ba.data ? ba.data + shape.v_heads : nullptr, 1, shape.v_heads};
     }
 
+    if (pt_on) pt.end(13, c.stream);
     auto core_out = c.alloc<__nv_bfloat16>(tokens, val_dim);
     const auto gi = static_cast<std::size_t>(gdn_idx);
     float* const conv_s = gdn_conv_slot_ptr(*state_, gi, slot_id);
@@ -2035,6 +2040,7 @@ nn::Tensor<__nv_bfloat16> Qwen4Runtime::run_gdn_layer(
     }
 
     bool out_q8 = false, norm_done = false, fused_conv_done = false, waited_ba = false;
+    if (pt_on) pt.begin(14, c.stream);
     const bool can_fused_prefill =
         is_prefill && shape.head_dim == 128 && shape.conv_k == 4 && lw.gdn.conv_w != nullptr;
     if (can_fused_prefill) {
@@ -2154,6 +2160,8 @@ nn::Tensor<__nv_bfloat16> Qwen4Runtime::run_gdn_layer(
         }
     }
 
+    if (pt_on) pt.end(14, c.stream);
+    if (pt_on) pt.begin(15, c.stream);
     nn::QuantAct qx_out{};
     const bool use_strided_z = merged_qkvz && tokens > 1;
     const bool can_fused_out_quant =
@@ -2212,7 +2220,10 @@ nn::Tensor<__nv_bfloat16> Qwen4Runtime::run_gdn_layer(
                                                  shape.rms_eps, core_out.data, c.stream);
         }
     }
+    if (pt_on) pt.end(15, c.stream);
+    if (pt_on) pt.begin(16, c.stream);
     emit_attn_out(c, lw.gdn.out, core_out, out, out_q8, hc_write, qx_out.valid() ? &qx_out : nullptr);
+    if (pt_on) pt.end(16, c.stream);
     return out;
 }
 
