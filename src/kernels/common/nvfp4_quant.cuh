@@ -130,7 +130,7 @@ __device__ __forceinline__ uint8_t f32_to_ue4m3_rn(float x) {
     return u == 0x7Fu ? 0x7Eu : u;
 }
 
-#if !defined(__CUDA_ARCH__) || SEPPIA_HAS_SM120_FAMILY
+#if !defined(__CUDA_ARCH__) || SEPPIA_HAS_SM120_FAMILY || SEPPIA_HAS_SM101A_FAMILY
 __device__ __forceinline__ uint32_t quantize_bf16x8_to_e2m1x8(const uint4& v, float inv_q) {
     float f[8];
     unpack_bf16x8(v, f);
