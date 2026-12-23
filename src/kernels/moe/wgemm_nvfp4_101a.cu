@@ -684,15 +684,15 @@ void run_grouped_nvfp4_101a(const void* codes, const void* scales, const float* 
                  "wgemm_nvfp4_101a: CUTLASS run failed");
     t_end(3);
 
-    const int post_blocks = std::min(state.max_pad_rows, 256);
+    const int post_blocks = std::min(state.max_pad_rows, 1024);
     t_begin(4);
     if constexpr (k_is_up) {
         if (shape.softcap_act) {
-            post_up_nvfp4_kernel<true><<<post_blocks, 256, 0, stream>>>(
+            post_up_nvfp4_kernel<true><<<post_blocks, 128, 0, stream>>>(
                 state.c_out, state.a_factors, factors, state.row_pair, state.row_expert,
                 state.total_pad_rows, out_bf16, inter, shape.swiglu_limit);
         } else {
-            post_up_nvfp4_kernel<false><<<post_blocks, 256, 0, stream>>>(
+            post_up_nvfp4_kernel<false><<<post_blocks, 128, 0, stream>>>(
                 state.c_out, state.a_factors, factors, state.row_pair, state.row_expert,
                 state.total_pad_rows, out_bf16, inter, shape.swiglu_limit);
         }
