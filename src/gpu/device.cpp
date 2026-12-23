@@ -70,6 +70,21 @@ Facts read(int device_index) {
                          static_cast<std::size_t>(bus_width_bits) / 8ULL) /
                         1000000ULL;
     }
+    // Tegra DRIVE reports the GPU clock (1.53 GHz) as cudaDevAttrMemoryClockRate and
+    // under-reports effective DRAM bandwidth (Orin 40 GB/s, Thor 97 GB/s).  That bogus
+    // value misclassifies Thor as a low-bandwidth device in DFlash2 and skews
+    // memory-vs-issue heuristics.  Prefer an explicit override, otherwise use the
+    // known platform effective bandwidth for integrated parts.
+    if (const auto override_bw = env::integer("SEPPIA_MEM_BW_GBPS");
+        override_bw && *override_bw > 0) {
+        f.mem_bw_gbps = static_cast<std::size_t>(*override_bw);
+    } else if (prop.integrated != 0) {
+        if (f.cc() == 87) {
+            f.mem_bw_gbps = 204;
+        } else if (f.cc() == 101 || f.cc() == 110 || f.cc() == 121) {
+            f.mem_bw_gbps = 273;
+        }
+    }
 
     f.l2_bytes = prop.l2CacheSize > 0 ? static_cast<std::size_t>(prop.l2CacheSize) : 0;
     f.persisting_l2_max_bytes = prop.persistingL2CacheMaxSize > 0

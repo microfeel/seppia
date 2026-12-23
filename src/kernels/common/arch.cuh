@@ -1,5 +1,11 @@
 #pragma once
 
+#if defined(__CUDA_ARCH_FEAT_SM101_ALL)
+#define SEPPIA_HAS_SM101A_FAMILY 1
+#else
+#define SEPPIA_HAS_SM101A_FAMILY 0
+#endif
+
 #if defined(__CUDA_ARCH_FEAT_SM120_ALL) || defined(__CUDA_ARCH_FEAT_SM121_ALL) ||                 \
     (defined(__CUDA_ARCH_FAMILY_SPECIFIC__) && __CUDA_ARCH_FAMILY_SPECIFIC__ >= 1200 &&           \
      __CUDA_ARCH_FAMILY_SPECIFIC__ < 1300)
