@@ -612,80 +612,35 @@ __device__ __forceinline__ int build_sparse_u8_union_list(
         __syncthreads();
     }
     const int n_unique = static_cast<int>(min(s_bkt[16], static_cast<uint32_t>(MaxUnique)));
-    const int b_per_sub = 16 >> cr_shift;
-    if (n_unique < 2 * b_per_sub) return n_unique;
+    if (n_unique <= 1) return n_unique;
 
-    // Group by half-CTA mask (both first -> locks softmax max early; lo4/hi4 interleaved by sub).
-    const auto bucket_of = [](uint32_t entry) {
-        return ((entry & 0xF0u) == 0u) ? 1 : (((entry & 0x0Fu) == 0u) ? 2 : 0);
-    };
-    if (tid < 3) s_bkt[tid] = 0u;
+    // Counting-sort u_list by the exact 8-bit query mask so uniform-mask runs align
+    // in 16-row sub-blocks; warps can then skip MMA for sub-blocks whose mask omits
+    // their bit (at 4K each query misses ~half of all keys, at 8K ~3/4).
+    // Scratch reuses the now-dead bitmap region (>= 512 + MaxUnique words).
+    uint32_t* const hist = bitmap;
+    uint32_t* const offs = bitmap + 256;
+    uint32_t* const tmp = bitmap + 512;
+    for (int i = tid; i < 256; i += k_pf_u8_nt) hist[i] = 0u;
     __syncthreads();
-    for (int i = tid; i < n_unique; i += k_pf_u8_nt) atomicAdd(&s_bkt[bucket_of(u_list[i])], 1u);
+    for (int i = tid; i < n_unique; i += k_pf_u8_nt) atomicAdd(&hist[u_list[i] & 0xFFu], 1u);
     __syncthreads();
-    const int n_both = static_cast<int>(s_bkt[0]);
-    const int n_lo = static_cast<int>(s_bkt[1]);
-    const int n_hi = static_cast<int>(s_bkt[2]);
-    if (n_lo + n_hi < 2 * b_per_sub) return n_unique;
-
-    uint32_t* const tmp = bitmap;
-    // One warp ranks the list by ballot: an atomicAdd scatter orders each bucket by a race.
-    if (warp == 0) {
-        uint32_t pos[3] = {0u, static_cast<uint32_t>(n_both), static_cast<uint32_t>(n_both + n_lo)};
-        const uint32_t lower_lanes = (1u << lane) - 1u;
-        for (int base = 0; base < n_unique; base += 32) {
-            const bool is_listed = base + lane < n_unique;
-            const uint32_t entry = is_listed ? u_list[base + lane] : 0u;
-            const int bucket = is_listed ? bucket_of(entry) : -1;
-#pragma unroll
-            for (int b = 0; b < 3; ++b) {
-                const uint32_t bal = __ballot_sync(0xFFFFFFFFu, bucket == b);
-                if (bucket == b) tmp[pos[b] + __popc(bal & lower_lanes)] = entry;
-                pos[b] += __popc(bal);
-            }
+    if (tid == 0) {
+        uint32_t run = 0u;
+        for (int m = 0; m < 256; ++m) {
+            offs[m] = run;
+            run += hist[m];
         }
     }
     __syncthreads();
-
-    const int sub_mask = b_per_sub - 1;
-    const int pad = (b_per_sub - (n_both & sub_mask)) & sub_mask;
-    const int pad_lo = (n_lo >= n_hi) ? min(pad, n_lo) : 0;
-    const int pad_hi = (n_lo >= n_hi) ? min(pad - pad_lo, n_hi) : min(pad, n_hi);
-    const int rem_lo = n_lo - pad_lo;
-    const int rem_hi = n_hi - pad_hi;
-    const int pairs = min(rem_lo / b_per_sub, rem_hi / b_per_sub);
-    const int pair_blks = pairs * b_per_sub;
-    const int base_both = 0;
-    const int base_pad_lo = n_both;
-    const int base_pad_hi = base_pad_lo + pad_lo;
-    const int base_inter = base_pad_hi + pad_hi;
-    const int base_tail_lo = base_inter + 2 * pair_blks;
-    const int base_tail_hi = base_tail_lo + (rem_lo - pair_blks);
     for (int i = tid; i < n_unique; i += k_pf_u8_nt) {
-        uint32_t e;
-        if (i < n_both) {
-            e = tmp[base_both + i];
-        } else if (i < base_pad_hi) {
-            e = tmp[n_both + (i - base_pad_lo)];
-        } else if (i < base_inter) {
-            e = tmp[n_both + n_lo + (i - base_pad_hi)];
-        } else if (i < base_tail_lo) {
-            const int d = i - base_inter;
-            const int sub_i = d >> (4 - cr_shift);
-            const int in_sub = d & sub_mask;
-            const int k = sub_i >> 1;
-            if ((sub_i & 1) == 0) {
-                e = tmp[n_both + pad_lo + k * b_per_sub + in_sub];
-            } else {
-                e = tmp[n_both + n_lo + pad_hi + k * b_per_sub + in_sub];
-            }
-        } else if (i < base_tail_hi) {
-            e = tmp[n_both + pad_lo + pair_blks + (i - base_tail_lo)];
-        } else {
-            e = tmp[n_both + n_lo + pad_hi + pair_blks + (i - base_tail_hi)];
-        }
-        u_list[i] = e;
+        const uint32_t e = u_list[i];
+        const uint32_t m = e & 0xFFu;
+        const uint32_t pos = atomicAdd(&offs[m], 1u);
+        tmp[pos] = e;
     }
+    __syncthreads();
+    for (int i = tid; i < n_unique; i += k_pf_u8_nt) u_list[i] = tmp[i];
     __syncthreads();
     return n_unique;
 }
