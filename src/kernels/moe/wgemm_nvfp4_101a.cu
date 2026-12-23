@@ -24,6 +24,7 @@
 #include "cutlass/kernel_hardware_info.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -242,22 +243,59 @@ __global__ void gather_nvfp4_rows_kernel(
     }
 }
 
-__global__ void repack_nvfp4_scales_kernel(const uint8_t* __restrict__ src,
-                                           uint8_t* __restrict__ dst,
-                                           const int32_t* __restrict__ max_active,
-                                           int experts, int rows, int k_cols) {
+__global__ void __launch_bounds__(256)
+repack_nvfp4_scales_kernel(const uint8_t* __restrict__ src, uint8_t* __restrict__ dst,
+                           const int32_t* __restrict__ max_active, int experts, int rows,
+                           int k_cols) {
     const int n_blks = k_cols / 16;
     const long long per = static_cast<long long>(rows) * n_blks;
     const int active = *max_active;
-    const long long total = per * static_cast<long long>(active < 0 ? 0 : (active > experts ? experts : active));
-    for (long long idx = static_cast<long long>(blockIdx.x) * blockDim.x + threadIdx.x;
-         idx < total; idx += static_cast<long long>(gridDim.x) * blockDim.x) {
-        const int e = static_cast<int>(idx / per);
-        const long long rem = idx % per;
-        const int row = static_cast<int>(rem / n_blks);
-        const int kb = static_cast<int>(rem % n_blks);
-        dst[static_cast<long long>(e) * per +
-            static_cast<long long>(nvfp4_sf_offset(row, kb, n_blks))] = src[idx];
+    const int act = active < 0 ? 0 : (active > experts ? experts : active);
+    if ((rows & 127) != 0 || (n_blks & 3) != 0) {
+        // Generic scalar fallback for unusual shapes.
+        const long long total = per * static_cast<long long>(act);
+        for (long long idx = static_cast<long long>(blockIdx.x) * blockDim.x + threadIdx.x;
+             idx < total; idx += static_cast<long long>(gridDim.x) * blockDim.x) {
+            const int e = static_cast<int>(idx / per);
+            const long long rem = idx % per;
+            const int row = static_cast<int>(rem / n_blks);
+            const int kb = static_cast<int>(rem % n_blks);
+            dst[static_cast<long long>(e) * per +
+                static_cast<long long>(nvfp4_sf_offset(row, kb, n_blks))] = src[idx];
+        }
+        return;
+    }
+    // Vectorized path: 4 rows (r, r+32, r+64, r+96) x 4 scale bytes (kb0..kb0+3)
+    // form one contiguous 16-byte uint4 in the 128x4 swizzled destination.
+    const int row_groups = rows >> 7;
+    const int kb_groups = n_blks >> 2;
+    const long long tasks_per_expert =
+        static_cast<long long>(row_groups) * kb_groups * 32ll;
+    const long long total = tasks_per_expert * static_cast<long long>(act);
+    for (long long tid = static_cast<long long>(blockIdx.x) * blockDim.x + threadIdx.x;
+         tid < total; tid += static_cast<long long>(gridDim.x) * blockDim.x) {
+        const int e = static_cast<int>(tid / tasks_per_expert);
+        const long long rem = tid % tasks_per_expert;
+        const int rg = static_cast<int>(rem / (kb_groups * 32));
+        const int r2 = static_cast<int>(rem % (kb_groups * 32));
+        const int kg = r2 >> 5;
+        const int rmod = r2 & 31;
+        const int row0 = rg * 128 + rmod;
+        const int kb0 = kg * 4;
+        const uint8_t* s = src + static_cast<long long>(e) * per;
+        uint8_t* d = dst + static_cast<long long>(e) * per;
+        const uint32_t w0 = __ldg(reinterpret_cast<const uint32_t*>(
+            s + static_cast<std::size_t>(row0) * n_blks + kb0));
+        const uint32_t w1 = __ldg(reinterpret_cast<const uint32_t*>(
+            s + static_cast<std::size_t>(row0 + 32) * n_blks + kb0));
+        const uint32_t w2 = __ldg(reinterpret_cast<const uint32_t*>(
+            s + static_cast<std::size_t>(row0 + 64) * n_blks + kb0));
+        const uint32_t w3 = __ldg(reinterpret_cast<const uint32_t*>(
+            s + static_cast<std::size_t>(row0 + 96) * n_blks + kb0));
+        const std::size_t doff = static_cast<std::size_t>(rg) * n_blks * 128u +
+                                 static_cast<std::size_t>(kg) * 512u +
+                                 static_cast<std::size_t>(rmod) * 16u;
+        *reinterpret_cast<uint4*>(d + doff) = make_uint4(w0, w1, w2, w3);
     }
 }
 
@@ -488,6 +526,34 @@ void run_grouped_nvfp4_101a(const void* codes, const void* scales, const float* 
     SEPPIA_CHECK(experts > 0 && experts <= kMaxPlanExperts,
                  "wgemm_nvfp4_101a: unsupported expert count");
 
+    // Opt-in sub-phase timing (SEPPIA_PHASE_TIMING=1): prep(plan+repack+gather) /
+    // cutlass gemm / post, accumulated per instantiation and printed every 40 calls.
+    const bool t_on = []() {
+        const char* v = std::getenv("SEPPIA_PHASE_TIMING");
+        return v != nullptr && v[0] != '0' && v[0] != '\0';
+    }();
+    static cudaEvent_t t_ev[12]{};
+    static bool t_inited = false;
+    static double t_acc[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};  // plan,repack,gather,gemm,post,wall
+    static int t_calls = 0;
+    auto t_wall0 = std::chrono::steady_clock::now();
+    auto t_begin = [&](int idx) {
+        if (!t_on) return;
+        if (!t_inited) {
+            for (auto& e : t_ev) CUDA_CHECK(cudaEventCreate(&e));
+            t_inited = true;
+        }
+        CUDA_CHECK(cudaEventRecord(t_ev[idx * 2], stream));
+    };
+    auto t_end = [&](int idx) {
+        if (!t_on) return;
+        CUDA_CHECK(cudaEventRecord(t_ev[idx * 2 + 1], stream));
+        CUDA_CHECK(cudaEventSynchronize(t_ev[idx * 2 + 1]));
+        float ms = 0.0f;
+        CUDA_CHECK(cudaEventElapsedTime(&ms, t_ev[idx * 2], t_ev[idx * 2 + 1]));
+        t_acc[idx] += static_cast<double>(ms);
+    };
+
     static std::mutex state_mtx;
     std::lock_guard<std::mutex> state_lock(state_mtx);
     static Nvfp4PlanState state;
@@ -533,25 +599,31 @@ void run_grouped_nvfp4_101a(const void* codes, const void* scales, const float* 
     pa.n_blks = n_blks;
     pa.code_row_bytes = code_row_bytes;
 
+    t_begin(0);
     build_nvfp4_plan_kernel<<<1, 256, 0, stream>>>(pa);
     CUDA_CHECK(cudaGetLastError());
+    t_end(0);
 
+    t_begin(1);
     {
         const long long total =
             static_cast<long long>(experts) * static_cast<long long>(per_expert_scales);
         int blocks = static_cast<int>((total + 255) / 256);
-        if (blocks > 1024) blocks = 1024;
+        if (blocks > 8192) blocks = 8192;
         repack_nvfp4_scales_kernel<<<blocks, 256, 0, stream>>>(
             static_cast<const uint8_t*>(scales), state.b_scales_packed,
             state.max_active_expert, experts, N, K);
         CUDA_CHECK(cudaGetLastError());
     }
+    t_end(1);
 
+    t_begin(2);
     const int row_blocks = std::min(state.max_pad_rows, 256);
     gather_nvfp4_rows_kernel<<<row_blocks, 128, 0, stream>>>(
         q_codes, q_scales, q_factors, k_is_up ? work.pair_token : nullptr, state.row_pair,
         state.row_base, state.total_pad_rows, state.a_codes, state.a_scales, state.a_factors, K);
     CUDA_CHECK(cudaGetLastError());
+    t_end(2);
 
     cutlass::KernelHardwareInfo hw_info{};
     int device_id = 0;
@@ -595,6 +667,7 @@ void run_grouped_nvfp4_101a(const void* codes, const void* scales, const float* 
         CUDA_CHECK(cudaMalloc(&state.cutlass_ws, ws_size));
         state.cutlass_ws_bytes = ws_size;
     }
+    t_begin(3);
     status = gemm.initialize(arguments, state.cutlass_ws, stream);
     if (status != cutlass::Status::kSuccess) {
         std::size_t free_b = 0, total_b = 0;
@@ -609,8 +682,10 @@ void run_grouped_nvfp4_101a(const void* codes, const void* scales, const float* 
     status = gemm.run(stream);
     SEPPIA_CHECK(status == cutlass::Status::kSuccess,
                  "wgemm_nvfp4_101a: CUTLASS run failed");
+    t_end(3);
 
     const int post_blocks = std::min(state.max_pad_rows, 256);
+    t_begin(4);
     if constexpr (k_is_up) {
         if (shape.softcap_act) {
             post_up_nvfp4_kernel<true><<<post_blocks, 256, 0, stream>>>(
@@ -627,7 +702,22 @@ void run_grouped_nvfp4_101a(const void* codes, const void* scales, const float* 
             work.pair_dst, state.total_pad_rows, out_bf16, hidden);
     }
     CUDA_CHECK(cudaGetLastError());
-
+    t_end(4);
+    if (t_on) {
+        t_acc[5] += std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - t_wall0)
+                        .count();
+        if (++t_calls % 40 == 0) {
+            const double wall = t_acc[5];
+            const double host = wall - t_acc[0] - t_acc[1] - t_acc[2] - t_acc[3] - t_acc[4];
+            std::fprintf(stderr,
+                         "[qwen4:moe101a %s] calls=40 plan=%.1fms repack=%.1fms gather=%.1fms "
+                         "gemm=%.1fms post=%.1fms host/other=%.1fms wall=%.1fms (avg %.2fms/call)\n",
+                         k_is_up ? "up" : "down", t_acc[0], t_acc[1], t_acc[2], t_acc[3],
+                         t_acc[4], host, wall, wall / 40.0);
+            t_acc[0] = t_acc[1] = t_acc[2] = t_acc[3] = t_acc[4] = t_acc[5] = 0.0;
+        }
+    }
 }
 
 }  // namespace
