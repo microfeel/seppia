@@ -38,12 +38,14 @@ namespace {
 // Measures ple / attention(+hc) / moe(+hc) via CUDA events on the main stream only
 // during prefill (never during decode graph capture).
 struct Qwen4PhaseTiming {
+    static constexpr int kPhases = 16;
     bool on = false;
     bool inited = false;
-    cudaEvent_t start{};
-    cudaEvent_t stop{};
+    cudaEvent_t start[kPhases]{};
+    cudaEvent_t stop[kPhases]{};
     cudaEvent_t chunk_start{};
-    double ms[5] = {0.0, 0.0, 0.0, 0.0, 0.0};  // 0=ple,1=attn(+hc),2=moe(+hc),3=qsa,4=gdn
+    cudaEvent_t chunk_stop{};
+    double ms[kPhases]{};
     int layers = 0;
 
     Qwen4PhaseTiming() {
@@ -52,22 +54,25 @@ struct Qwen4PhaseTiming {
     }
     void ensure() {
         if (inited) return;
-        CUDA_CHECK(cudaEventCreate(&start));
-        CUDA_CHECK(cudaEventCreate(&stop));
+        for (int i = 0; i < kPhases; ++i) {
+            CUDA_CHECK(cudaEventCreate(&start[i]));
+            CUDA_CHECK(cudaEventCreate(&stop[i]));
+        }
         CUDA_CHECK(cudaEventCreate(&chunk_start));
+        CUDA_CHECK(cudaEventCreate(&chunk_stop));
         inited = true;
     }
-    void begin(cudaStream_t s) {
+    void begin(int idx, cudaStream_t s) {
         if (!on) return;
         ensure();
-        CUDA_CHECK(cudaEventRecord(start, s));
+        CUDA_CHECK(cudaEventRecord(start[idx], s));
     }
     void end(int idx, cudaStream_t s) {
         if (!on) return;
-        CUDA_CHECK(cudaEventRecord(stop, s));
-        CUDA_CHECK(cudaEventSynchronize(stop));
+        CUDA_CHECK(cudaEventRecord(stop[idx], s));
+        CUDA_CHECK(cudaEventSynchronize(stop[idx]));
         float t = 0.0f;
-        CUDA_CHECK(cudaEventElapsedTime(&t, start, stop));
+        CUDA_CHECK(cudaEventElapsedTime(&t, start[idx], stop[idx]));
         ms[idx] += static_cast<double>(t);
     }
     void chunk_begin(cudaStream_t s) {
@@ -77,21 +82,25 @@ struct Qwen4PhaseTiming {
     }
     void flush(int tokens, cudaStream_t s) {
         if (!on) return;
-        CUDA_CHECK(cudaEventRecord(stop, s));
-        CUDA_CHECK(cudaEventSynchronize(stop));
+        CUDA_CHECK(cudaEventRecord(chunk_stop, s));
+        CUDA_CHECK(cudaEventSynchronize(chunk_stop));
         float total = 0.0f;
-        CUDA_CHECK(cudaEventElapsedTime(&total, chunk_start, stop));
+        CUDA_CHECK(cudaEventElapsedTime(&total, chunk_start, chunk_stop));
         const double sum = ms[0] + ms[1] + ms[2];
         const double t = static_cast<double>(total);
         const double denom = t > 1e-6 ? t : 1.0;
         const double hc_mix = ms[1] - ms[3] - ms[4];
+        const double moe_other = ms[2] - ms[10] - ms[11] - ms[12];
         std::fprintf(stderr,
                      "[qwen4:phase] tokens=%d layers=%d chunk_total=%.1fms (%.0f tok/s) | "
-                     "ple=%.1f(%.0f%%) attn+hc=%.1f(%.0f%%) [qsa=%.1f gdn=%.1f hcmix=%.1f] "
-                     "moe+hc=%.1f(%.0f%%) other=%.1f(%.0f%%)\n",
+                     "ple=%.1f(%.0f%%) attn+hc=%.1f(%.0f%%) "
+                     "[qsa=%.1f (proj=%.1f prep=%.1f sel=%.1f attn=%.1f out=%.1f) gdn=%.1f "
+                     "hcmix=%.1f] moe+hc=%.1f(%.0f%%) [shared=%.1f experts=%.1f hcpost=%.1f "
+                     "other=%.1f] other=%.1f(%.0f%%)\n",
                      tokens, layers, t, tokens / (t / 1000.0), ms[0], 100.0 * ms[0] / denom,
-                     ms[1], 100.0 * ms[1] / denom, ms[3], ms[4], hc_mix, ms[2],
-                     100.0 * ms[2] / denom, t - sum, 100.0 * (t - sum) / denom);
+                     ms[1], 100.0 * ms[1] / denom, ms[3], ms[5], ms[6], ms[7], ms[8], ms[9], ms[4],
+                     hc_mix, ms[2], 100.0 * ms[2] / denom, ms[10], ms[11], ms[12], moe_other,
+                     t - sum, 100.0 * (t - sum) / denom);
         for (double& v : ms) v = 0.0;
     }
 };
@@ -891,6 +900,8 @@ void qsa_run_prefill_slices(nn::Ctx& c, const State& st, const LayerWeights& lw,
     const int gate_hs = 2 * d.head_dim;
     const int gate_rs = proj.qg_row_stride;
 
+    Qwen4PhaseTiming& pt = qwen4_phase_timing();
+    const bool pt_on = pt.on;
     for (const PrefillSlotSlice& sl : slices) {
         const SlotKvViews kv = slot_kv_views(st, full_idx, sl.slot_id);
         const bool use_sparse_s =
@@ -905,6 +916,7 @@ void qsa_run_prefill_slices(nn::Ctx& c, const State& st, const LayerWeights& lw,
         __nv_bfloat16* const q_idx_s = row_ptr(q_idx, sl.offset, idx_q_dim);
         __nv_bfloat16* const k_idx_s = row_ptr(k_idx, sl.offset, idx_k_dim);
 
+        if (pt_on) pt.begin(6, c.stream);
         qsa_prep_qkv(c, lw, model, d, proj, row_ptr(proj.qg, sl.offset, proj.qg_row_stride),
                      row_ptr(proj.k_src, sl.offset, proj.k_src_stride),
                      row_ptr(proj.v_src, sl.offset, proj.v_src_stride), q_s, k_s, v_s, sl.tokens,
@@ -915,8 +927,10 @@ void qsa_run_prefill_slices(nn::Ctx& c, const State& st, const LayerWeights& lw,
                             sl.start_pos, pos_dev, sl.block_table, stash_k_idx,
                             stash_k_idx && !use_sparse_s,
                             sl.block_table != nullptr && pos_dev == nullptr, c.stream);
+        if (pt_on) pt.end(6, c.stream);
 
         if (use_sparse_s) {
+            if (pt_on) pt.begin(7, c.stream);
             auto sel_sc = c.scope();
             const int blocks_for_alloc =
                 pos_dev ? st.max_qsa_blocks
@@ -978,11 +992,13 @@ void qsa_run_prefill_slices(nn::Ctx& c, const State& st, const LayerWeights& lw,
                     sub += step;
                 }
             }
+            if (pt_on) pt.end(7, c.stream);
         }
 
         const bool direct_bf16 =
             (!has_deferred && pos_dev == nullptr && sl.start_pos == 0 && kv::is_sealed(st.kv_fmt));
         const bool use_paged = !direct_bf16 && sl.block_table != nullptr;
+        if (pt_on) pt.begin(8, c.stream);
         kernels::attn::gqa_prefill(
             {.q = q_s, .gate = row_ptr(gate_ptr, sl.offset, gate_rs), .gate_head_stride = gate_hs,
              .gate_row_stride = gate_rs, .format = direct_bf16 ? kv::Format::bf16 : st.kv_fmt,
@@ -1003,6 +1019,7 @@ void qsa_run_prefill_slices(nn::Ctx& c, const State& st, const LayerWeights& lw,
              .v_page_stride_bytes = use_paged ? st.kv_v_page_stride : 0,
              .aux_page_stride_bytes = use_paged ? st.kv_aux_page_stride : 0, .cc = cc},
             c.stream);
+        if (pt_on) pt.end(8, c.stream);
     }
 }
 
@@ -2248,6 +2265,8 @@ nn::Tensor<__nv_bfloat16> Qwen4Runtime::run_qsa_layer(
 
     const int qg_dim = d.q_heads * d.head_dim * 2;
     const int kv_dim = d.kv_heads * d.head_dim;
+    Qwen4PhaseTiming& pt = qwen4_phase_timing();
+    const bool pt_on = pt.on && is_prefill;
     const bool stash_k_idx = (deferred != nullptr && deferred->qsa_k_idx != nullptr);
     const auto is_par_idx_w = [&](const weights::Dense& w) noexcept {
         return is_par_dense_fmt(w.format) && (kernels::dense::is_native_format(w.format) || q8_x) &&
@@ -2304,6 +2323,7 @@ nn::Tensor<__nv_bfloat16> Qwen4Runtime::run_qsa_layer(
             run_linear_bf16_prepared(c, idx_k_w, x, k_idx, q8_x, &qx_qsa);
         }
     };
+    if (pt_on) pt.begin(5, c.stream);
     if (fork_idx) {
         state_->fork_event.record(main_stream);
         if (early_aux_fork) {
@@ -2348,6 +2368,7 @@ nn::Tensor<__nv_bfloat16> Qwen4Runtime::run_qsa_layer(
         state_->join_event.record(state_->aux_stream.get());
         c.stream = main_stream;
     }
+    if (pt_on) pt.end(5, c.stream);
 
     const int q_dim = d.q_heads * d.head_dim;
     auto q = c.alloc<__nv_bfloat16>(tokens, q_dim);
@@ -2470,7 +2491,9 @@ nn::Tensor<__nv_bfloat16> Qwen4Runtime::run_qsa_layer(
                                attn_out.data);
     }
 
+    if (pt_on) pt.begin(9, c.stream);
     emit_attn_out(c, lw.qsa.o, attn_out, out, attn_q8_ready, hc_write);
+    if (pt_on) pt.end(9, c.stream);
     return out;
 }
 
@@ -2788,7 +2811,11 @@ void Qwen4Runtime::run_moe_and_combine(nn::Ctx& c, const LayerWeights& lw,
         return;
     }
 
+    Qwen4PhaseTiming& pt = qwen4_phase_timing();
+    const bool pt_on = pt.on && is_prefill;
+    if (pt_on) pt.begin(10, c.stream);
     run_shared(c);
+    if (pt_on) pt.end(10, c.stream);
 
     const nn::MoE moe{lw.moe.experts, lw.moe.router_w, nullptr, &cfg_.facts,
                       &cfg_.profile.precision.paths, shape};
@@ -2808,9 +2835,11 @@ void Qwen4Runtime::run_moe_and_combine(nn::Ctx& c, const LayerWeights& lw,
     if (hc_cache != nullptr && moe.can_prefill_routed(tokens, cache_ptr, spill_stage_ptr)) {
         auto wts = c.alloc<float>(tokens, shape.top_k);
         auto down_buf = c.alloc<__nv_bfloat16>(tokens * shape.top_k, hidden);
+        if (pt_on) pt.begin(11, c.stream);
         moe.prefill_routed(c, x, nullptr, down_buf, wts, {}, cache_ptr, RouterScore::softmax,
                            nullptr, spill_stage_ptr,
                            use_spill_moe ? spill_top_idx.data : nullptr);
+        if (pt_on) pt.end(11, c.stream);
         if (!c.is_measuring() && spill_staged_prefill) {
             state_->active_spill_prefill->record_pe128(lw.moe.spill_index, tokens,
                                                        spill_top_idx.data, c.stream);
@@ -2825,23 +2854,29 @@ void Qwen4Runtime::run_moe_and_combine(nn::Ctx& c, const LayerWeights& lw,
         ra.shared_gate_logit = shared_gate.data;
         ra.inject_in = inject_w;
         ra.cvec_dir = cvec_dir;
+        if (pt_on) pt.begin(12, c.stream);
         emit_hc_read_prefill(c, ra, *hc_cache, next_hc, true, true);
+        if (pt_on) pt.end(12, c.stream);
         return;
     }
 
     auto moe_bf16 = c.alloc<__nv_bfloat16>(tokens, hidden);
+    if (pt_on) pt.begin(11, c.stream);
     moe.prefill(c, x, nullptr, moe_bf16, {}, cache_ptr, RouterScore::softmax, nullptr,
                 spill_stage_ptr, use_spill_moe ? spill_top_idx.data : nullptr);
+    if (pt_on) pt.end(11, c.stream);
     if (!c.is_measuring() && spill_staged_prefill) {
         state_->active_spill_prefill->record_pe128(lw.moe.spill_index, tokens, spill_top_idx.data,
                                                    c.stream);
     }
 
     if (!c.is_measuring()) {
+        if (pt_on) pt.begin(12, c.stream);
         kernels_q4::hc_post_combine(hc_state.data, nullptr, moe_bf16.data, shared_out.data,
                                     shared_gate.data, inject_w, next_norm_w, hc_norm_out.data,
                                     tokens, hidden, hc_count, model_.rms_norm_eps, c.stream,
                                     nullptr, nullptr, cvec_dir);
+        if (pt_on) pt.end(12, c.stream);
     }
     if (hc_cache != nullptr) hc_cache->valid = false;
 }
@@ -2864,7 +2899,7 @@ void Qwen4Runtime::run_layer(nn::Ctx& c, int layer_idx, nn::Tensor<__nv_bfloat16
     Qwen4PhaseTiming& pt = qwen4_phase_timing();
     const bool pt_on = pt.on && is_prefill;
 
-    if (pt_on) pt.begin(c.stream);
+    if (pt_on) pt.begin(0, c.stream);
     if (lw.has_ple) {
         run_ple_layer(c, lw, hc_state, tokens, deferred, ple_tokens_dev, slot_id, prefill_slices,
                       batch_slots);
@@ -2878,7 +2913,7 @@ void Qwen4Runtime::run_layer(nn::Ctx& c, int layer_idx, nn::Tensor<__nv_bfloat16
         (layer_idx > 0) ? tap_slot_[static_cast<std::size_t>(layer_idx - 1)] : -1;
     uint16_t* const attn_taps = (prev_slot >= 0) ? taps_out : nullptr;
 
-    if (pt_on) pt.begin(c.stream);
+    if (pt_on) pt.begin(1, c.stream);
     {
         auto sc = c.scope();
         auto inj_local = (hc_cache != nullptr) ? nn::Tensor<float>{}
@@ -2912,14 +2947,14 @@ void Qwen4Runtime::run_layer(nn::Ctx& c, int layer_idx, nn::Tensor<__nv_bfloat16
         const kernels_q4::HcWriteSpec* const hc_write_ptr = use_hc_write ? &hc_write_spec : nullptr;
         nn::Tensor<__nv_bfloat16> attn_out;
         if (lw.full_attn) {
-            if (pt_on) pt.begin(c.stream);
+            if (pt_on) pt.begin(3, c.stream);
             attn_out = run_qsa_layer(c, lw, full_attn_index(layer_idx, full_iv), x, x_q8_ready,
                                      pos0, pos_dev, mrope_thw, is_prefill, sparse_qsa, deferred,
                                      slot_id, block_table, prefill_slices, batch_slots,
                                      hc_write_ptr);
             if (pt_on) pt.end(3, c.stream);
         } else {
-            if (pt_on) pt.begin(c.stream);
+            if (pt_on) pt.begin(4, c.stream);
             attn_out = run_gdn_layer(c, lw, gdn_index(layer_idx, full_iv), x, x_q8_ready,
                                      is_prefill, deferred, slot_id, prefill_slices, batch_slots,
                                      hc_write_ptr);
@@ -2949,7 +2984,7 @@ void Qwen4Runtime::run_layer(nn::Ctx& c, int layer_idx, nn::Tensor<__nv_bfloat16
     }
     if (pt_on) pt.end(1, c.stream);
 
-    if (pt_on) pt.begin(c.stream);
+    if (pt_on) pt.begin(2, c.stream);
     {
         auto sc = c.scope();
         auto inj_local = (hc_cache != nullptr) ? nn::Tensor<float>{}
