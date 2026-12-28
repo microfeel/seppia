@@ -11,43 +11,44 @@ ebc7c974a41f: Pulling fs layer
 86c83f7a450a: Pulling fs layer
 dc2f42a44a66: Pulling fs layer
 9735bba4675d: Pulling fs layer
-2aef2db0a0b1: Waiting
+86c83f7a450a: Waiting
 00142808efca: Waiting
-198832c1aa29: Waiting
+9735bba4675d: Waiting
+dc2f42a44a66: Waiting
 c087fb86c186: Waiting
 ebc7c974a41f: Waiting
-86c83f7a450a: Waiting
-dc2f42a44a66: Waiting
-9735bba4675d: Waiting
-782aa3eb0762: Verifying Checksum
-782aa3eb0762: Download complete
+198832c1aa29: Waiting
+2aef2db0a0b1: Waiting
 915eebb74587: Verifying Checksum
 915eebb74587: Download complete
-b8c6031f09e9: Verifying Checksum
-b8c6031f09e9: Download complete
+782aa3eb0762: Verifying Checksum
+782aa3eb0762: Download complete
 2aef2db0a0b1: Verifying Checksum
 2aef2db0a0b1: Download complete
+b8c6031f09e9: Verifying Checksum
+b8c6031f09e9: Download complete
 00142808efca: Verifying Checksum
 00142808efca: Download complete
 c087fb86c186: Verifying Checksum
 c087fb86c186: Download complete
-86c83f7a450a: Verifying Checksum
-86c83f7a450a: Download complete
+915eebb74587: Pull complete
 ebc7c974a41f: Verifying Checksum
 ebc7c974a41f: Download complete
+86c83f7a450a: Verifying Checksum
+86c83f7a450a: Download complete
 9735bba4675d: Verifying Checksum
 9735bba4675d: Download complete
-915eebb74587: Pull complete
-198832c1aa29: Verifying Checksum
-198832c1aa29: Download complete
 782aa3eb0762: Pull complete
 b8c6031f09e9: Pull complete
 2aef2db0a0b1: Pull complete
 00142808efca: Pull complete
+198832c1aa29: Verifying Checksum
+198832c1aa29: Download complete
 198832c1aa29: Pull complete
 c087fb86c186: Pull complete
 ebc7c974a41f: Pull complete
 86c83f7a450a: Pull complete
+dc2f42a44a66: Verifying Checksum
 dc2f42a44a66: Download complete
 dc2f42a44a66: Pull complete
 9735bba4675d: Pull complete
@@ -76,21 +77,21 @@ Get:1 http://ports.ubuntu.com/ubuntu-ports focal InRelease [265 kB]
 Get:2 http://ports.ubuntu.com/ubuntu-ports focal-updates InRelease [128 kB]
 Get:3 http://ports.ubuntu.com/ubuntu-ports focal-backports InRelease [128 kB]
 Get:4 http://ports.ubuntu.com/ubuntu-ports focal-security InRelease [128 kB]
-Get:5 http://ports.ubuntu.com/ubuntu-ports focal/multiverse arm64 Packages [139 kB]
+Get:5 http://ports.ubuntu.com/ubuntu-ports focal/universe arm64 Packages [11.1 MB]
 Get:6 http://ports.ubuntu.com/ubuntu-ports focal/restricted arm64 Packages [1317 B]
-Get:7 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 Packages [1234 kB]
-Get:8 http://ports.ubuntu.com/ubuntu-ports focal/universe arm64 Packages [11.1 MB]
-Get:9 http://ports.ubuntu.com/ubuntu-ports focal-updates/restricted arm64 Packages [80.6 kB]
-Get:10 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 Packages [3774 kB]
-Get:11 http://ports.ubuntu.com/ubuntu-ports focal-updates/universe arm64 Packages [1494 kB]
+Get:7 http://ports.ubuntu.com/ubuntu-ports focal/multiverse arm64 Packages [139 kB]
+Get:8 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 Packages [1234 kB]
+Get:9 http://ports.ubuntu.com/ubuntu-ports focal-updates/universe arm64 Packages [1494 kB]
+Get:10 http://ports.ubuntu.com/ubuntu-ports focal-updates/restricted arm64 Packages [80.6 kB]
+Get:11 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 Packages [3774 kB]
 Get:12 http://ports.ubuntu.com/ubuntu-ports focal-updates/multiverse arm64 Packages [14.7 kB]
-Get:13 http://ports.ubuntu.com/ubuntu-ports focal-backports/main arm64 Packages [54.3 kB]
-Get:14 http://ports.ubuntu.com/ubuntu-ports focal-backports/universe arm64 Packages [27.6 kB]
-Get:15 http://ports.ubuntu.com/ubuntu-ports focal-security/universe arm64 Packages [1207 kB]
-Get:16 http://ports.ubuntu.com/ubuntu-ports focal-security/multiverse arm64 Packages [8028 B]
-Get:17 http://ports.ubuntu.com/ubuntu-ports focal-security/main arm64 Packages [3383 kB]
-Get:18 http://ports.ubuntu.com/ubuntu-ports focal-security/restricted arm64 Packages [74.9 kB]
-Fetched 23.3 MB in 1s (17.7 MB/s)
+Get:13 http://ports.ubuntu.com/ubuntu-ports focal-backports/universe arm64 Packages [27.6 kB]
+Get:14 http://ports.ubuntu.com/ubuntu-ports focal-backports/main arm64 Packages [54.3 kB]
+Get:15 http://ports.ubuntu.com/ubuntu-ports focal-security/main arm64 Packages [3383 kB]
+Get:16 http://ports.ubuntu.com/ubuntu-ports focal-security/restricted arm64 Packages [74.9 kB]
+Get:17 http://ports.ubuntu.com/ubuntu-ports focal-security/multiverse arm64 Packages [8028 B]
+Get:18 http://ports.ubuntu.com/ubuntu-ports focal-security/universe arm64 Packages [1207 kB]
+Fetched 23.3 MB in 2s (11.5 MB/s)
 Reading package lists...
 Reading package lists...
 Building dependency tree...
@@ -268,7 +269,7 @@ Get:109 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 python3-so
 Get:110 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 packagekit arm64 1.1.13-2ubuntu1.1 [388 kB]
 Get:111 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 software-properties-common all 0.99.9.12 [10.4 kB]
 debconf: delaying package configuration, since apt-utils is not installed
-Fetched 39.5 MB in 4s (9523 kB/s)
+Fetched 39.5 MB in 3s (13.6 MB/s)
 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 13665 files and directories currently installed.)
 Preparing to unpack .../libsystemd0_245.4-4ubuntu3.24_arm64.deb ...
 Unpacking libsystemd0:arm64 (245.4-4ubuntu3.24) over (245.4-4ubuntu3.22) ...
@@ -637,8 +638,8 @@ Setting up libkrb5support0:arm64 (1.17-6ubuntu4.11) ...
 Setting up tzdata (2025b-0ubuntu0.20.04.1) ...
 
 Current default time zone: 'Etc/UTC'
-Local time is now:      Mon Dec 28 11:57:43 UTC 2026.
-Universal Time is now:  Mon Dec 28 11:57:43 UTC 2026.
+Local time is now:      Mon Dec 28 12:10:14 UTC 2026.
+Universal Time is now:  Mon Dec 28 12:10:14 UTC 2026.
 Run 'dpkg-reconfigure tzdata' if you wish to change it.
 
 Setting up libcap2-bin (1:2.32-1ubuntu0.2) ...
@@ -733,21 +734,21 @@ Running hooks in /etc/ca-certificates/update.d...
 done.
 Processing triggers for dbus (1.12.16-2ubuntu2.3) ...
 Hit:1 http://ports.ubuntu.com/ubuntu-ports focal InRelease
-Get:2 https://apt.kitware.com/ubuntu focal InRelease [15.5 kB]
-Hit:3 http://ports.ubuntu.com/ubuntu-ports focal-updates InRelease
-Hit:4 http://ports.ubuntu.com/ubuntu-ports focal-backports InRelease
-Hit:5 http://ports.ubuntu.com/ubuntu-ports focal-security InRelease
-Get:6 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal InRelease [24.6 kB]
-Get:7 https://apt.kitware.com/ubuntu focal/main arm64 Packages [171 kB]
-Get:8 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 Packages [55.1 kB]
-Fetched 266 kB in 1s (266 kB/s)
-Reading package lists...
-Hit:1 https://apt.kitware.com/ubuntu focal InRelease
-Hit:2 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal InRelease
-Hit:3 http://ports.ubuntu.com/ubuntu-ports focal InRelease
-Hit:4 http://ports.ubuntu.com/ubuntu-ports focal-updates InRelease
+Hit:2 http://ports.ubuntu.com/ubuntu-ports focal-updates InRelease
+Get:3 https://apt.kitware.com/ubuntu focal InRelease [15.5 kB]
+Get:4 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal InRelease [24.6 kB]
 Hit:5 http://ports.ubuntu.com/ubuntu-ports focal-backports InRelease
 Hit:6 http://ports.ubuntu.com/ubuntu-ports focal-security InRelease
+Get:7 https://apt.kitware.com/ubuntu focal/main arm64 Packages [171 kB]
+Get:8 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 Packages [55.1 kB]
+Fetched 266 kB in 1s (237 kB/s)
+Reading package lists...
+Hit:1 http://ports.ubuntu.com/ubuntu-ports focal InRelease
+Hit:2 http://ports.ubuntu.com/ubuntu-ports focal-updates InRelease
+Hit:3 http://ports.ubuntu.com/ubuntu-ports focal-backports InRelease
+Hit:4 https://apt.kitware.com/ubuntu focal InRelease
+Hit:5 http://ports.ubuntu.com/ubuntu-ports focal-security InRelease
+Hit:6 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal InRelease
 Reading package lists...
 == g++-13 availability (focal arm64 PPA) ==
 g++-13:
@@ -799,7 +800,7 @@ Get:23 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 
 Get:24 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 libstdc++-13-dev arm64 13.1.0-8ubuntu1~20.04.2 [2171 kB]
 Get:25 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 g++-13 arm64 13.1.0-8ubuntu1~20.04.2 [65.1 MB]
 debconf: delaying package configuration, since apt-utils is not installed
-Fetched 262 MB in 5s (53.4 MB/s)
+Fetched 262 MB in 6s (44.3 MB/s)
 Selecting previously unselected package gcc-16-base:arm64.
 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 20299 files and directories currently installed.)
 Preparing to unpack .../gcc-16-base_16-20260315-1ubuntu1~20~ppa1_arm64.deb ...
@@ -923,7 +924,7 @@ Processing triggers for libc-bin (2.31-0ubuntu9.12) ...
 -- Looking for pthread_create in pthread
 -- Looking for pthread_create in pthread - found
 -- Found Threads: TRUE
--- Configuring done (2.4s)
+-- Configuring done (2.1s)
 -- Generating done (0.1s)
 -- Build files have been written to: /work/build/orin
 [0/2] Re-checking globbed directories...
@@ -933,15 +934,136 @@ Processing triggers for libc-bin (2.31-0ubuntu9.12) ...
 [4/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/admission.cpp.o
 [5/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/load_plan.cpp.o
 [6/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/gguf.cpp.o
-[7/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/direct_io.cpp.o
-FAILED: CMakeFiles/seppia_core_host.dir/src/core/os/direct_io.cpp.o 
-/usr/bin/g++-13 -DSPDLOG_COMPILED_LIB -I/work/include -I/work/src -isystem /work/third_party/spdlog/include -isystem /work/third_party -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wno-missing-field-initializers -Werror=switch -Werror=return-type -Wformat -Wformat-security -Woverloaded-virtual -Wno-dangling-reference -Wframe-larger-than=32768 -MD -MT CMakeFiles/seppia_core_host.dir/src/core/os/direct_io.cpp.o -MF CMakeFiles/seppia_core_host.dir/src/core/os/direct_io.cpp.o.d -o CMakeFiles/seppia_core_host.dir/src/core/os/direct_io.cpp.o -c /work/src/core/os/direct_io.cpp
-/work/src/core/os/direct_io.cpp: In member function 'bool seppia::os::{anonymous}::DirectUring::submit_chunk(int, std::size_t, std::span<const seppia::os::DirectReadOp>, std::span<bool>)':
-/work/src/core/os/direct_io.cpp:264:26: error: 'IORING_OP_READ' was not declared in this scope; did you mean 'IORING_OP_READV'?
-  264 |             sqe.opcode = IORING_OP_READ;
-      |                          ^~~~~~~~~~~~~~
-      |                          IORING_OP_READV
-[8/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/checkpoint.cpp.o
+[7/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/checkpoint.cpp.o
+[8/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/direct_io.cpp.o
 [9/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/log.cpp.o
-[10/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/cpu.cpp.o
+[10/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/iommu.cpp.o
+[11/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/fs.cpp.o
+[12/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/cpu.cpp.o
+[13/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/mapped.cpp.o
+[14/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/nvml.cpp.o
+[15/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/mem.cpp.o
+[16/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/net.cpp.o
+[17/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/term.cpp.o
+[18/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/parse.cpp.o
+[19/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/tls.cpp.o
+[20/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/proc.cpp.o
+[21/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/pack_v3.cpp.o
+[22/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/url.cpp.o
+[23/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/perf.cpp.o
+[24/503] Building CXX object CMakeFiles/seppia_edit_host.dir/src/edit/parse.cpp.o
+[25/503] Building CXX object CMakeFiles/seppia_weights.dir/src/weights/policy.cpp.o
+[26/503] Building CXX object CMakeFiles/seppia_weights.dir/src/weights/repack_moe.cpp.o
+[27/503] Building CXX object CMakeFiles/seppia_gpu_host.dir/src/gpu/fit.cpp.o
+[28/503] Building CXX object CMakeFiles/seppia_gpu_host.dir/src/gpu/profile.cpp.o
+[29/503] Building CXX object CMakeFiles/seppia_gpu_host.dir/src/gpu/placement.cpp.o
+[30/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/safetensors.cpp.o
+[31/503] Building CXX object CMakeFiles/seppia_tier_host.dir/src/tier/chunked_slab.cpp.o
+[32/503] Building CXX object CMakeFiles/seppia_tier_host.dir/src/tier/slab.cpp.o
+[33/503] Building CXX object CMakeFiles/seppia_tier_host.dir/src/tier/disk.cpp.o
+[34/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/chat_frame.cpp.o
+[35/503] Building CXX object CMakeFiles/seppia_gpu_host.dir/src/gpu/memory_plan.cpp.o
+[36/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/chat_stream.cpp.o
+[37/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/chat_tool.cpp.o
+[38/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/pretokenize.cpp.o
+[39/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/jinja.cpp.o
+[40/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/chat.cpp.o
+[41/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/unicode.cpp.o
+[42/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/pyjson.cpp.o
+[43/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/grammar.cpp.o
+[44/503] Building CXX object CMakeFiles/seppia_lora_host.dir/src/lora/keys.cpp.o
+[45/503] Building CXX object CMakeFiles/seppia_lora_host.dir/src/lora/stack.cpp.o
+[46/503] Building CXX object CMakeFiles/seppia_lora_host.dir/src/lora/stack_parse.cpp.o
+[47/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/tokenizer.cpp.o
+[48/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/exl3_host.cpp.o
+[49/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/elastic_vmm_host.cpp.o
+[50/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/kv_resident_host.cpp.o
+[51/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/expert_tier_plan.cpp.o
+[52/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/dflash2/config.cpp.o
+[53/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/logprob_math.cpp.o
+[54/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/host_table.cpp.o
+[55/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spec/auto_budget.cpp.o
+[56/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spec/policy.cpp.o
+[57/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/nvfp4_reorder.cpp.o
+[58/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/qcache.cpp.o
+[59/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spill/avx2.cpp.o
+[60/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spec/suffix.cpp.o
+[61/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spill/avx2_vnni.cpp.o
+[62/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spill/avx512.cpp.o
+[63/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spill/quant_avx2.cpp.o
+[64/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spill/quant_avx512.cpp.o
+[65/503] Building CXX object CMakeFiles/seppia_model_inkling2_host.dir/src/models/inkling2/load_host.cpp.o
+[66/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/vision/probe.cpp.o
+[67/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spill/host.cpp.o
+[68/503] Building CXX object CMakeFiles/seppia_model_inkling2_host.dir/src/models/inkling2/names.cpp.o
+[69/503] Building CXX object CMakeFiles/seppia_model_inkling2_host.dir/src/models/inkling2/prompt.cpp.o
+[70/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spill/quant_scalar.cpp.o
+[71/503] Building CXX object CMakeFiles/seppia_model_qwen35_host.dir/src/models/qwen35/adapters.cpp.o
+[72/503] Building CXX object CMakeFiles/seppia_model_qwen35_host.dir/src/models/qwen35/prompt.cpp.o
+[73/503] Building CXX object CMakeFiles/seppia_model_inkling2_host.dir/src/models/inkling2/probe.cpp.o
+[74/503] Building CXX object CMakeFiles/seppia_model_qwen4_host.dir/src/models/qwen4/adapters.cpp.o
+[75/503] Building CXX object CMakeFiles/seppia_model_qwen4_host.dir/src/models/qwen4/ple.cpp.o
+[76/503] Building CXX object CMakeFiles/seppia_model_qwen4_host.dir/src/models/qwen4/prompt.cpp.o
+[77/503] Building CXX object CMakeFiles/seppia_model_qwen35_host.dir/src/models/qwen35/probe.cpp.o
+[78/503] Building CXX object CMakeFiles/seppia_model_deepseek_host.dir/src/models/deepseek/engram_host.cpp.o
+[79/503] Building CXX object CMakeFiles/seppia_model_qwen4_host.dir/src/models/qwen4/probe.cpp.o
+[80/503] Building CXX object CMakeFiles/seppia_model_deepseek_host.dir/src/models/deepseek/prompt.cpp.o
+[81/503] Building CXX object CMakeFiles/seppia_model_deepseek_host.dir/src/models/deepseek/names.cpp.o
+[82/503] Building CXX object CMakeFiles/seppia_model_nemochonk_host.dir/src/models/nemochonk/names.cpp.o
+[83/503] Building CXX object CMakeFiles/seppia_model_nemochonk_host.dir/src/models/nemochonk/load_host.cpp.o
+[84/503] Building CXX object CMakeFiles/seppia_model_nemochonk_host.dir/src/models/nemochonk/prompt.cpp.o
+[85/503] Building CXX object CMakeFiles/seppia_model_deepseek_host.dir/src/models/deepseek/probe.cpp.o
+[86/503] Building CXX object CMakeFiles/seppia_model_muse_glimmer_host.dir/src/models/muse_glimmer/names.cpp.o
+[87/503] Building CXX object CMakeFiles/seppia_model_muse_glimmer_host.dir/src/models/muse_glimmer/vision_layout.cpp.o
+[88/503] Building CXX object CMakeFiles/seppia_model_muse_glimmer_host.dir/src/models/muse_glimmer/prompt.cpp.o
+[89/503] Building CXX object CMakeFiles/seppia_model_nemochonk_host.dir/src/models/nemochonk/probe.cpp.o
+[90/503] Building CXX object CMakeFiles/seppia_image.dir/src/image/image.cpp.o
+[91/503] Building CXX object CMakeFiles/seppia_image.dir/src/image/resize.cpp.o
+[92/503] Building CXX object CMakeFiles/seppia_model_muse_glimmer_host.dir/src/models/muse_glimmer/probe.cpp.o
+[93/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/grammar_async.cpp.o
+[94/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/fake.cpp.o
+[95/503] Building CXX object CMakeFiles/seppia_models_registry_host.dir/src/models/common/registry.cpp.o
+[96/503] Building CXX object CMakeFiles/seppia_image.dir/src/image/stb_image_impl.cpp.o
+[97/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/kv_hash.cpp.o
+[98/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/kv_pool_vmm.cpp.o
+[99/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/kv_pool_tier.cpp.o
+[100/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/kv_pool.cpp.o
+[101/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/memory_map.cpp.o
+[102/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/loop_tier.cpp.o
+[103/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/loop_decode.cpp.o
+[104/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/loop.cpp.o
+[105/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/plan.cpp.o
+[106/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/sources.cpp.o
+[107/503] Building CXX object CMakeFiles/seppia_nn.dir/src/nn/moe.cpp.o
+[108/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/scheduler.cpp.o
+[109/503] Building CXX object CMakeFiles/seppia_core_cuda.dir/src/core/capacity.cpp.o
+[110/503] Building CXX object CMakeFiles/seppia_core_cuda.dir/src/core/graph.cpp.o
+FAILED: CMakeFiles/seppia_core_cuda.dir/src/core/graph.cpp.o 
+/usr/bin/g++-13 -DSEPPIA_HAS_CUDA=1 -I/work/include -I/work/src -isystem /usr/local/cuda-12.2/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wno-missing-field-initializers -Werror=switch -Werror=return-type -Wformat -Wformat-security -Woverloaded-virtual -Wno-dangling-reference -Wframe-larger-than=32768 -MD -MT CMakeFiles/seppia_core_cuda.dir/src/core/graph.cpp.o -MF CMakeFiles/seppia_core_cuda.dir/src/core/graph.cpp.o.d -o CMakeFiles/seppia_core_cuda.dir/src/core/graph.cpp.o -c /work/src/core/graph.cpp
+In file included from /work/src/core/stream.h:3,
+                 from /work/src/core/graph.h:4,
+                 from /work/src/core/graph.cpp:1:
+/work/src/core/graph.cpp: In function 'void seppia::cuda::{anonymous}::record(seppia::Stream, cudaGraph_t, Fn&&)':
+/work/src/core/graph.cpp:47:16: error: there are no arguments to 'cudaStreamBeginCaptureToGraph' that depend on a template parameter, so a declaration of 'cudaStreamBeginCaptureToGraph' must be available [-fpermissive]
+   47 |     CUDA_CHECK(cudaStreamBeginCaptureToGraph(stream, target, nullptr, nullptr, 0,
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/work/src/core/cuda_check.h:118:49: note: in definition of macro 'CUDA_CHECK'
+  118 | #define CUDA_CHECK(expr) ::seppia::cuda::check((expr), #expr, __FILE__, __LINE__)
+      |                                                 ^~~~
+/work/src/core/graph.cpp:47:16: note: (if you use '-fpermissive', G++ will accept your code, but allowing the use of an undeclared name is deprecated)
+   47 |     CUDA_CHECK(cudaStreamBeginCaptureToGraph(stream, target, nullptr, nullptr, 0,
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/work/src/core/cuda_check.h:118:49: note: in definition of macro 'CUDA_CHECK'
+  118 | #define CUDA_CHECK(expr) ::seppia::cuda::check((expr), #expr, __FILE__, __LINE__)
+      |                                                 ^~~~
+/work/src/core/graph.cpp: In instantiation of 'void seppia::cuda::{anonymous}::record(seppia::Stream, cudaGraph_t, Fn&&) [with Fn = const std::function<void()>&; seppia::Stream = CUstream_st*; cudaGraph_t = CUgraph_st*]':
+/work/src/core/graph.cpp:152:11:   required from here
+/work/src/core/graph.cpp:47:45: error: 'cudaStreamBeginCaptureToGraph' was not declared in this scope; did you mean 'cudaStreamBeginCapture'?
+   47 |     CUDA_CHECK(cudaStreamBeginCaptureToGraph(stream, target, nullptr, nullptr, 0,
+/work/src/core/cuda_check.h:118:49: note: in definition of macro 'CUDA_CHECK'
+  118 | #define CUDA_CHECK(expr) ::seppia::cuda::check((expr), #expr, __FILE__, __LINE__)
+      |                                                 ^~~~
+[111/503] Building CXX object CMakeFiles/seppia_core_cuda.dir/src/core/dma_batch.cpp.o
+[112/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/options.cpp.o
+[113/503] Building CXX object CMakeFiles/seppia_core_cuda.dir/src/core/heap.cpp.o
 ninja: build stopped: subcommand failed.
