@@ -8,7 +8,7 @@ if [[ $# != 1 ]]; then
 fi
 
 binary=$1
-cuobjdump=${CUOBJDUMP:-/usr/local/cuda-12.2/bin/cuobjdump}
+cuobjdump=${CUOBJDUMP:-/usr/local/cuda-12.8/bin/cuobjdump}
 fail() {
     printf '%s\n' "$*" >&2
     exit 1
