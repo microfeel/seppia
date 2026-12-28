@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-orin-v086-${{ github.ref }}
@@ -23,6 +23,7 @@ jobs:
       - name: Build seppia (sm_87 SASS, CUDA 12.2, Ubuntu 20.04 ABI)
         run: |
           mkdir -p "$GITHUB_WORKSPACE/out"
+          set -o pipefail
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/work" \
             -w /work \
@@ -64,7 +65,21 @@ jobs:
               strip --strip-unneeded /work/build/orin/seppia
               bash /work/scripts/check-orin-binary.sh /work/build/orin/seppia
               cp /work/build/orin/seppia /work/out/seppia
-            '
+            ' 2>&1 | tee "$GITHUB_WORKSPACE/ci-build-step.log"
+
+      - name: Commit build log on failure (public debug trail)
+        if: failure()
+        run: |
+          git config user.name "ci-debug-log"
+          git config user.email "ci@localhost"
+          mkdir -p ci-logs
+          cp ci-build-step.log ci-logs/run-${GITHUB_RUN_ID}.log 2>/dev/null || true
+          cp ci-build-step.log ci-logs/last.log 2>/dev/null || true
+          git add ci-logs
+          git commit -m "ci: debug log of failed run ${GITHUB_RUN_ID}" || true
+          git push origin HEAD:orin-v086 || true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Package artifact
         run: bash scripts/package-orin.sh pack out/seppia dist
