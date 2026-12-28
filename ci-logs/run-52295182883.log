@@ -1,0 +1,1424 @@
+Unable to find image 'nvidia/cuda:12.8.1-devel-ubuntu20.04' locally
+12.8.1-devel-ubuntu20.04: Pulling from nvidia/cuda
+1b9f3c55f9d4: Pulling fs layer
+c81106c54e04: Pulling fs layer
+70a6b01269d2: Pulling fs layer
+dcf9f09b2529: Pulling fs layer
+73389fbd088f: Pulling fs layer
+c7b274c372f0: Pulling fs layer
+c23cf4d1094b: Pulling fs layer
+35c086564d49: Pulling fs layer
+5601ad064b2e: Pulling fs layer
+bac14cd690e3: Pulling fs layer
+ecdf0216923c: Pulling fs layer
+dcf9f09b2529: Waiting
+73389fbd088f: Waiting
+c7b274c372f0: Waiting
+c23cf4d1094b: Waiting
+35c086564d49: Waiting
+bac14cd690e3: Waiting
+5601ad064b2e: Waiting
+ecdf0216923c: Waiting
+1b9f3c55f9d4: Verifying Checksum
+1b9f3c55f9d4: Download complete
+c81106c54e04: Verifying Checksum
+c81106c54e04: Download complete
+dcf9f09b2529: Verifying Checksum
+dcf9f09b2529: Download complete
+73389fbd088f: Verifying Checksum
+73389fbd088f: Download complete
+70a6b01269d2: Verifying Checksum
+70a6b01269d2: Download complete
+c23cf4d1094b: Verifying Checksum
+c23cf4d1094b: Download complete
+35c086564d49: Download complete
+5601ad064b2e: Verifying Checksum
+5601ad064b2e: Download complete
+1b9f3c55f9d4: Pull complete
+ecdf0216923c: Download complete
+c81106c54e04: Pull complete
+70a6b01269d2: Pull complete
+dcf9f09b2529: Pull complete
+73389fbd088f: Pull complete
+c7b274c372f0: Verifying Checksum
+c7b274c372f0: Download complete
+bac14cd690e3: Verifying Checksum
+bac14cd690e3: Download complete
+c7b274c372f0: Pull complete
+c23cf4d1094b: Pull complete
+35c086564d49: Pull complete
+5601ad064b2e: Pull complete
+bac14cd690e3: Pull complete
+ecdf0216923c: Pull complete
+Digest: sha256:30c856f86af19ad8779e1658c79ce233ed7c8b34ec19a03b347a5e904b8f8284
+Status: Downloaded newer image for nvidia/cuda:12.8.1-devel-ubuntu20.04
+
+==========
+== CUDA ==
+==========
+
+CUDA Version 12.8.1
+
+Container image Copyright (c) 2016-2023, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+
+This container image and its contents are governed by the NVIDIA Deep Learning Container License.
+By pulling and using the container, you accept the terms and conditions of this license:
+https://developer.nvidia.com/ngc/nvidia-deep-learning-container-license
+
+A copy of this license is made available in this container at /NGC-DL-CONTAINER-LICENSE for your convenience.
+
+WARNING: The NVIDIA Driver was not detected.  GPU functionality will not be available.
+   Use the NVIDIA Container Toolkit to start this container with GPU support; see
+   https://docs.nvidia.com/datacenter/cloud-native/ .
+
+Get:1 http://ports.ubuntu.com/ubuntu-ports focal InRelease [265 kB]
+Get:2 http://ports.ubuntu.com/ubuntu-ports focal-updates InRelease [128 kB]
+Get:3 http://ports.ubuntu.com/ubuntu-ports focal-backports InRelease [128 kB]
+Get:4 http://ports.ubuntu.com/ubuntu-ports focal-security InRelease [128 kB]
+Get:5 http://ports.ubuntu.com/ubuntu-ports focal/multiverse arm64 Packages [139 kB]
+Get:6 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 Packages [1234 kB]
+Get:7 http://ports.ubuntu.com/ubuntu-ports focal/restricted arm64 Packages [1317 B]
+Get:8 http://ports.ubuntu.com/ubuntu-ports focal/universe arm64 Packages [11.1 MB]
+Get:9 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 Packages [3774 kB]
+Get:10 http://ports.ubuntu.com/ubuntu-ports focal-updates/universe arm64 Packages [1494 kB]
+Get:11 http://ports.ubuntu.com/ubuntu-ports focal-updates/restricted arm64 Packages [80.6 kB]
+Get:12 http://ports.ubuntu.com/ubuntu-ports focal-updates/multiverse arm64 Packages [14.7 kB]
+Get:13 http://ports.ubuntu.com/ubuntu-ports focal-backports/universe arm64 Packages [27.6 kB]
+Get:14 http://ports.ubuntu.com/ubuntu-ports focal-backports/main arm64 Packages [54.3 kB]
+Get:15 http://ports.ubuntu.com/ubuntu-ports focal-security/multiverse arm64 Packages [8028 B]
+Get:16 http://ports.ubuntu.com/ubuntu-ports focal-security/main arm64 Packages [3383 kB]
+Get:17 http://ports.ubuntu.com/ubuntu-ports focal-security/restricted arm64 Packages [74.9 kB]
+Get:18 http://ports.ubuntu.com/ubuntu-ports focal-security/universe arm64 Packages [1207 kB]
+Fetched 23.3 MB in 3s (7072 kB/s)
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+ca-certificates is already the newest version (20240203~20.04.1).
+The following additional packages will be installed:
+  binutils-aarch64-linux-gnu binutils-common dbus dbus-user-session
+  dconf-gsettings-backend dconf-service dirmngr distro-info-data
+  gir1.2-glib-2.0 gir1.2-packagekitglib-1.0 git-man glib-networking
+  glib-networking-common glib-networking-services gnupg-l10n gnupg-utils gpg
+  gpg-agent gpg-wks-client gpg-wks-server gpgconf gpgsm gpgv
+  gsettings-desktop-schemas iso-codes libapparmor1 libappstream4 libargon2-1
+  libbinutils libbrotli1 libcap2 libcap2-bin libcryptsetup12 libctf0
+  libcurl3-gnutls libcurl4 libdbus-1-3 libdconf1 libdevmapper1.02.1 libelf1
+  liberror-perl libgirepository-1.0-1 libglib2.0-0 libglib2.0-bin
+  libglib2.0-data libgssapi-krb5-2 libgstreamer1.0-0 libicu66 libip4tc2
+  libjson-c4 libk5crypto3 libkeyutils1 libkmod2 libkrb5-3 libkrb5support0
+  liblmdb0 libmagic-mgc libmagic1 libmpdec2 libnghttp2-14
+  libpackagekit-glib2-18 libpam-systemd libpolkit-agent-1-0
+  libpolkit-gobject-1-0 libproxy1v5 libpsl5 libpython3-stdlib
+  libpython3.8-minimal libpython3.8-stdlib librtmp1 libsoup2.4-1 libssh-4
+  libstemmer0d libxml2 libyaml-0-2 lsb-release mime-support packagekit
+  policykit-1 python-apt-common python3 python3-apt python3-certifi
+  python3-chardet python3-dbus python3-gi python3-idna python3-minimal
+  python3-pkg-resources python3-requests python3-requests-unixsocket
+  python3-six python3-software-properties python3-urllib3 python3.8
+  python3.8-minimal systemd systemd-sysv systemd-timesyncd tzdata
+Suggested packages:
+  binutils-doc pinentry-gnome3 tor gettext-base git-daemon-run
+  | git-daemon-sysvinit git-doc git-el git-email git-gui gitk gitweb git-cvs
+  git-mediawiki git-svn parcimonie xloadimage scdaemon isoquery krb5-doc
+  krb5-user gstreamer1.0-tools appstream python3-doc python3-tk python3-venv
+  python3-apt-dbg python-apt-doc python-dbus-doc python3-dbus-dbg
+  python3-setuptools python3-cryptography python3-openssl python3-socks
+  python3.8-venv python3.8-doc binfmt-support systemd-container
+Recommended packages:
+  less ssh-client libpam-cap dmsetup shared-mime-info xdg-user-dirs
+  krb5-locales publicsuffix packagekit-tools unattended-upgrades
+  networkd-dispatcher libnss-systemd
+The following NEW packages will be installed:
+  curl dbus dbus-user-session dconf-gsettings-backend dconf-service
+  distro-info-data file gir1.2-glib-2.0 gir1.2-packagekitglib-1.0 git git-man
+  glib-networking glib-networking-common glib-networking-services
+  gsettings-desktop-schemas iso-codes libapparmor1 libappstream4 libargon2-1
+  libbrotli1 libcap2 libcap2-bin libcryptsetup12 libcurl3-gnutls libcurl4
+  libdbus-1-3 libdconf1 libdevmapper1.02.1 libelf1 liberror-perl
+  libgirepository-1.0-1 libglib2.0-0 libglib2.0-bin libglib2.0-data
+  libgssapi-krb5-2 libgstreamer1.0-0 libicu66 libip4tc2 libjson-c4
+  libk5crypto3 libkeyutils1 libkmod2 libkrb5-3 libkrb5support0 liblmdb0
+  libmagic-mgc libmagic1 libmpdec2 libnghttp2-14 libpackagekit-glib2-18
+  libpam-systemd libpolkit-agent-1-0 libpolkit-gobject-1-0 libproxy1v5 libpsl5
+  libpython3-stdlib libpython3.8-minimal libpython3.8-stdlib librtmp1
+  libsoup2.4-1 libssh-4 libstemmer0d libxml2 libyaml-0-2 lsb-release
+  mime-support ninja-build packagekit policykit-1 python-apt-common python3
+  python3-apt python3-certifi python3-chardet python3-dbus python3-gi
+  python3-idna python3-minimal python3-pkg-resources python3-requests
+  python3-requests-unixsocket python3-six python3-software-properties
+  python3-urllib3 python3.8 python3.8-minimal software-properties-common
+  systemd systemd-sysv systemd-timesyncd tzdata
+The following packages will be upgraded:
+  binutils binutils-aarch64-linux-gnu binutils-common dirmngr gnupg gnupg-l10n
+  gnupg-utils gpg gpg-agent gpg-wks-client gpg-wks-server gpgconf gpgsm gpgv
+  libbinutils libctf0 libsqlite3-0
+17 upgraded, 91 newly installed, 0 to remove and 11 not upgraded.
+Need to get 39.0 MB of archives.
+After this operation, 168 MB of additional disk space will be used.
+Get:1 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libpython3.8-minimal arm64 3.8.10-0ubuntu1~20.04.18 [717 kB]
+Get:2 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 python3.8-minimal arm64 3.8.10-0ubuntu1~20.04.18 [1829 kB]
+Get:3 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 python3-minimal arm64 3.8.2-0ubuntu2 [23.6 kB]
+Get:4 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 mime-support all 3.64ubuntu1 [30.6 kB]
+Get:5 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 libmpdec2 arm64 2.4.2-3 [79.6 kB]
+Get:6 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libsqlite3-0 arm64 3.31.1-4ubuntu0.7 [506 kB]
+Get:7 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libpython3.8-stdlib arm64 3.8.10-0ubuntu1~20.04.18 [1650 kB]
+Get:8 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 python3.8 arm64 3.8.10-0ubuntu1~20.04.18 [387 kB]
+Get:9 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 libpython3-stdlib arm64 3.8.2-0ubuntu2 [7068 B]
+Get:10 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 python3 arm64 3.8.2-0ubuntu2 [47.6 kB]
+Get:11 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libapparmor1 arm64 2.13.3-7ubuntu5.4 [34.9 kB]
+Get:12 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libcap2 arm64 1:2.32-1ubuntu0.2 [15.4 kB]
+Get:13 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 libargon2-1 arm64 0~20171227-0.2 [18.4 kB]
+Get:14 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 libdevmapper1.02.1 arm64 2:1.02.167-1ubuntu1 [110 kB]
+Get:15 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libjson-c4 arm64 0.13.1+dfsg-7ubuntu0.3 [28.3 kB]
+Get:16 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libcryptsetup12 arm64 2:2.2.2-3ubuntu2.5 [152 kB]
+Get:17 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libip4tc2 arm64 1.8.4-3ubuntu2.1 [18.7 kB]
+Get:18 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libkmod2 arm64 27-1ubuntu2.1 [41.9 kB]
+Get:19 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 systemd-timesyncd arm64 245.4-4ubuntu3.24 [26.3 kB]
+Get:20 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 systemd arm64 245.4-4ubuntu3.24 [3499 kB]
+Get:21 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 systemd-sysv arm64 245.4-4ubuntu3.24 [10.3 kB]
+Get:22 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 gpg-wks-client arm64 2.2.19-3ubuntu2.5 [89.3 kB]
+Get:23 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 dirmngr arm64 2.2.19-3ubuntu2.5 [311 kB]
+Get:24 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 gpg-wks-server arm64 2.2.19-3ubuntu2.5 [83.0 kB]
+Get:25 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 gnupg-utils arm64 2.2.19-3ubuntu2.5 [442 kB]
+Get:26 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 gpg-agent arm64 2.2.19-3ubuntu2.5 [216 kB]
+Get:27 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 gpg arm64 2.2.19-3ubuntu2.5 [442 kB]
+Get:28 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 gpgconf arm64 2.2.19-3ubuntu2.5 [117 kB]
+Get:29 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 gnupg-l10n all 2.2.19-3ubuntu2.5 [51.9 kB]
+Get:30 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 gnupg all 2.2.19-3ubuntu2.5 [259 kB]
+Get:31 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 gpgsm arm64 2.2.19-3ubuntu2.5 [198 kB]
+Get:32 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 gpgv arm64 2.2.19-3ubuntu2.5 [184 kB]
+Get:33 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libdbus-1-3 arm64 1.12.16-2ubuntu2.3 [169 kB]
+Get:34 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 dbus arm64 1.12.16-2ubuntu2.3 [142 kB]
+Get:35 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 distro-info-data all 2026.10.12-0ubuntu0.20.04.1 [5840 B]
+Get:36 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 libmagic-mgc arm64 1:5.38-4 [218 kB]
+Get:37 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 libmagic1 arm64 1:5.38-4 [71.7 kB]
+Get:38 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 file arm64 1:5.38-4 [23.3 kB]
+Get:39 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libglib2.0-0 arm64 2.64.6-1~ubuntu20.04.9 [1201 kB]
+Get:40 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libgirepository-1.0-1 arm64 1.64.1-1~ubuntu20.04.1 [77.0 kB]
+Get:41 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 gir1.2-glib-2.0 arm64 1.64.1-1~ubuntu20.04.1 [134 kB]
+Get:42 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libcap2-bin arm64 1:2.32-1ubuntu0.2 [25.7 kB]
+Get:43 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libelf1 arm64 0.176-1.1ubuntu0.1 [44.4 kB]
+Get:44 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libglib2.0-data all 2.64.6-1~ubuntu20.04.9 [5836 B]
+Get:45 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 tzdata all 2025b-0ubuntu0.20.04.1 [300 kB]
+Get:46 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libicu66 arm64 66.1-2ubuntu2.1 [8360 kB]
+Get:47 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libpam-systemd arm64 245.4-4ubuntu3.24 [175 kB]
+Get:48 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libxml2 arm64 2.9.10+dfsg-5ubuntu0.20.04.10 [572 kB]
+Get:49 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 libyaml-0-2 arm64 0.2.2-1 [44.4 kB]
+Get:50 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 lsb-release all 11.1.0ubuntu2 [10.6 kB]
+Get:51 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 python3-dbus arm64 1.2.16-1build1 [91.4 kB]
+Get:52 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 python3-gi arm64 3.36.0-1 [159 kB]
+Get:53 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 python3-pkg-resources all 45.2.0-1ubuntu0.3 [130 kB]
+Get:54 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 python3-six all 1.14.0-2 [12.1 kB]
+Get:55 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 iso-codes all 4.4-1 [2695 kB]
+Get:56 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libkrb5support0 arm64 1.17-6ubuntu4.11 [31.0 kB]
+Get:57 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libk5crypto3 arm64 1.17-6ubuntu4.11 [80.4 kB]
+Get:58 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libkeyutils1 arm64 1.6-6ubuntu1.1 [10.1 kB]
+Get:59 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libkrb5-3 arm64 1.17-6ubuntu4.11 [312 kB]
+Get:60 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libgssapi-krb5-2 arm64 1.17-6ubuntu4.11 [113 kB]
+Get:61 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 liblmdb0 arm64 0.9.24-1 [43.1 kB]
+Get:62 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libpolkit-gobject-1-0 arm64 0.105-26ubuntu1.3 [37.4 kB]
+Get:63 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 libpsl5 arm64 0.21.0-1ubuntu1 [51.3 kB]
+Get:64 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 python-apt-common all 2.0.1ubuntu0.20.04.1 [16.5 kB]
+Get:65 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 python3-apt arm64 2.0.1ubuntu0.20.04.1 [147 kB]
+Get:66 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libctf0 arm64 2.34-6ubuntu1.11 [43.2 kB]
+Get:67 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 binutils-aarch64-linux-gnu arm64 2.34-6ubuntu1.11 [1986 kB]
+Get:68 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libbinutils arm64 2.34-6ubuntu1.11 [475 kB]
+Get:69 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 binutils arm64 2.34-6ubuntu1.11 [3356 B]
+Get:70 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 binutils-common arm64 2.34-6ubuntu1.11 [208 kB]
+Get:71 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libbrotli1 arm64 1.0.7-6ubuntu0.1 [257 kB]
+Get:72 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libnghttp2-14 arm64 1.40.0-1ubuntu0.3 [75.5 kB]
+Get:73 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 librtmp1 arm64 2.4+20151223.gitfa8646d.1-2build1 [53.3 kB]
+Get:74 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libssh-4 arm64 0.9.3-2ubuntu2.5 [160 kB]
+Get:75 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libcurl4 arm64 7.68.0-1ubuntu2.25 [216 kB]
+Get:76 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 curl arm64 7.68.0-1ubuntu2.25 [157 kB]
+Get:77 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 dbus-user-session arm64 1.12.16-2ubuntu2.3 [9424 B]
+Get:78 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 libdconf1 arm64 0.36.0-1 [35.9 kB]
+Get:79 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 dconf-service arm64 0.36.0-1 [27.8 kB]
+Get:80 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 dconf-gsettings-backend arm64 0.36.0-1 [20.9 kB]
+Get:81 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libpackagekit-glib2-18 arm64 1.1.13-2ubuntu1.1 [92.8 kB]
+Get:82 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 gir1.2-packagekitglib-1.0 arm64 1.1.13-2ubuntu1.1 [21.6 kB]
+Get:83 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libcurl3-gnutls arm64 7.68.0-1ubuntu2.25 [214 kB]
+Get:84 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 liberror-perl all 0.17029-1 [26.5 kB]
+Get:85 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 git-man all 1:2.25.1-1ubuntu3.14 [887 kB]
+Get:86 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 git arm64 1:2.25.1-1ubuntu3.14 [4460 kB]
+Get:87 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libproxy1v5 arm64 0.4.15-10ubuntu1.2 [44.8 kB]
+Get:88 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 glib-networking-common all 2.64.2-1ubuntu0.1 [5040 B]
+Get:89 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 glib-networking-services arm64 2.64.2-1ubuntu0.1 [10.4 kB]
+Get:90 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 gsettings-desktop-schemas all 3.36.0-1ubuntu1 [29.0 kB]
+Get:91 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 glib-networking arm64 2.64.2-1ubuntu0.1 [55.1 kB]
+Get:92 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libsoup2.4-1 arm64 2.70.0-1ubuntu0.5 [246 kB]
+Get:93 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 libstemmer0d arm64 0+svn585-2 [60.6 kB]
+Get:94 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 libappstream4 arm64 0.12.10-2 [120 kB]
+Get:95 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libglib2.0-bin arm64 2.64.6-1~ubuntu20.04.9 [69.2 kB]
+Get:96 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libgstreamer1.0-0 arm64 1.16.3-0ubuntu1.2 [803 kB]
+Get:97 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 libpolkit-agent-1-0 arm64 0.105-26ubuntu1.3 [14.2 kB]
+Get:98 http://ports.ubuntu.com/ubuntu-ports focal/universe arm64 ninja-build arm64 1.10.0-1build1 [101 kB]
+Get:99 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 policykit-1 arm64 0.105-26ubuntu1.3 [79.4 kB]
+Get:100 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 python3-certifi all 2019.11.28-1 [149 kB]
+Get:101 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 python3-chardet all 3.0.4-4build1 [80.4 kB]
+Get:102 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 python3-idna all 2.8-1ubuntu0.1 [36.2 kB]
+Get:103 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 python3-urllib3 all 1.25.8-2ubuntu0.4 [88.7 kB]
+Get:104 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 python3-requests all 2.22.0-2ubuntu1.1 [47.2 kB]
+Get:105 http://ports.ubuntu.com/ubuntu-ports focal/main arm64 python3-requests-unixsocket all 0.2.0-2 [7272 B]
+Get:106 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 python3-software-properties all 0.99.9.12 [21.7 kB]
+Get:107 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 packagekit arm64 1.1.13-2ubuntu1.1 [388 kB]
+Get:108 http://ports.ubuntu.com/ubuntu-ports focal-updates/main arm64 software-properties-common all 0.99.9.12 [10.4 kB]
+debconf: delaying package configuration, since apt-utils is not installed
+Fetched 39.0 MB in 2s (17.1 MB/s)
+Selecting previously unselected package libpython3.8-minimal:arm64.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 13782 files and directories currently installed.)
+Preparing to unpack .../libpython3.8-minimal_3.8.10-0ubuntu1~20.04.18_arm64.deb ...
+Unpacking libpython3.8-minimal:arm64 (3.8.10-0ubuntu1~20.04.18) ...
+Selecting previously unselected package python3.8-minimal.
+Preparing to unpack .../python3.8-minimal_3.8.10-0ubuntu1~20.04.18_arm64.deb ...
+Unpacking python3.8-minimal (3.8.10-0ubuntu1~20.04.18) ...
+Setting up libpython3.8-minimal:arm64 (3.8.10-0ubuntu1~20.04.18) ...
+Setting up python3.8-minimal (3.8.10-0ubuntu1~20.04.18) ...
+Selecting previously unselected package python3-minimal.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 14065 files and directories currently installed.)
+Preparing to unpack .../0-python3-minimal_3.8.2-0ubuntu2_arm64.deb ...
+Unpacking python3-minimal (3.8.2-0ubuntu2) ...
+Selecting previously unselected package mime-support.
+Preparing to unpack .../1-mime-support_3.64ubuntu1_all.deb ...
+Unpacking mime-support (3.64ubuntu1) ...
+Selecting previously unselected package libmpdec2:arm64.
+Preparing to unpack .../2-libmpdec2_2.4.2-3_arm64.deb ...
+Unpacking libmpdec2:arm64 (2.4.2-3) ...
+Preparing to unpack .../3-libsqlite3-0_3.31.1-4ubuntu0.7_arm64.deb ...
+Unpacking libsqlite3-0:arm64 (3.31.1-4ubuntu0.7) over (3.31.1-4ubuntu0.6) ...
+Selecting previously unselected package libpython3.8-stdlib:arm64.
+Preparing to unpack .../4-libpython3.8-stdlib_3.8.10-0ubuntu1~20.04.18_arm64.deb ...
+Unpacking libpython3.8-stdlib:arm64 (3.8.10-0ubuntu1~20.04.18) ...
+Selecting previously unselected package python3.8.
+Preparing to unpack .../5-python3.8_3.8.10-0ubuntu1~20.04.18_arm64.deb ...
+Unpacking python3.8 (3.8.10-0ubuntu1~20.04.18) ...
+Selecting previously unselected package libpython3-stdlib:arm64.
+Preparing to unpack .../6-libpython3-stdlib_3.8.2-0ubuntu2_arm64.deb ...
+Unpacking libpython3-stdlib:arm64 (3.8.2-0ubuntu2) ...
+Setting up python3-minimal (3.8.2-0ubuntu2) ...
+Selecting previously unselected package python3.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 14467 files and directories currently installed.)
+Preparing to unpack .../00-python3_3.8.2-0ubuntu2_arm64.deb ...
+Unpacking python3 (3.8.2-0ubuntu2) ...
+Selecting previously unselected package libapparmor1:arm64.
+Preparing to unpack .../01-libapparmor1_2.13.3-7ubuntu5.4_arm64.deb ...
+Unpacking libapparmor1:arm64 (2.13.3-7ubuntu5.4) ...
+Selecting previously unselected package libcap2:arm64.
+Preparing to unpack .../02-libcap2_1%3a2.32-1ubuntu0.2_arm64.deb ...
+Unpacking libcap2:arm64 (1:2.32-1ubuntu0.2) ...
+Selecting previously unselected package libargon2-1:arm64.
+Preparing to unpack .../03-libargon2-1_0~20171227-0.2_arm64.deb ...
+Unpacking libargon2-1:arm64 (0~20171227-0.2) ...
+Selecting previously unselected package libdevmapper1.02.1:arm64.
+Preparing to unpack .../04-libdevmapper1.02.1_2%3a1.02.167-1ubuntu1_arm64.deb ...
+Unpacking libdevmapper1.02.1:arm64 (2:1.02.167-1ubuntu1) ...
+Selecting previously unselected package libjson-c4:arm64.
+Preparing to unpack .../05-libjson-c4_0.13.1+dfsg-7ubuntu0.3_arm64.deb ...
+Unpacking libjson-c4:arm64 (0.13.1+dfsg-7ubuntu0.3) ...
+Selecting previously unselected package libcryptsetup12:arm64.
+Preparing to unpack .../06-libcryptsetup12_2%3a2.2.2-3ubuntu2.5_arm64.deb ...
+Unpacking libcryptsetup12:arm64 (2:2.2.2-3ubuntu2.5) ...
+Selecting previously unselected package libip4tc2:arm64.
+Preparing to unpack .../07-libip4tc2_1.8.4-3ubuntu2.1_arm64.deb ...
+Unpacking libip4tc2:arm64 (1.8.4-3ubuntu2.1) ...
+Selecting previously unselected package libkmod2:arm64.
+Preparing to unpack .../08-libkmod2_27-1ubuntu2.1_arm64.deb ...
+Unpacking libkmod2:arm64 (27-1ubuntu2.1) ...
+Selecting previously unselected package systemd-timesyncd.
+Preparing to unpack .../09-systemd-timesyncd_245.4-4ubuntu3.24_arm64.deb ...
+Unpacking systemd-timesyncd (245.4-4ubuntu3.24) ...
+Selecting previously unselected package systemd.
+Preparing to unpack .../10-systemd_245.4-4ubuntu3.24_arm64.deb ...
+Unpacking systemd (245.4-4ubuntu3.24) ...
+Setting up libapparmor1:arm64 (2.13.3-7ubuntu5.4) ...
+Setting up libcap2:arm64 (1:2.32-1ubuntu0.2) ...
+Setting up libargon2-1:arm64 (0~20171227-0.2) ...
+Setting up libdevmapper1.02.1:arm64 (2:1.02.167-1ubuntu1) ...
+Setting up libjson-c4:arm64 (0.13.1+dfsg-7ubuntu0.3) ...
+Setting up libcryptsetup12:arm64 (2:2.2.2-3ubuntu2.5) ...
+Setting up libip4tc2:arm64 (1.8.4-3ubuntu2.1) ...
+Setting up libkmod2:arm64 (27-1ubuntu2.1) ...
+Setting up systemd-timesyncd (245.4-4ubuntu3.24) ...
+Created symlink /etc/systemd/system/dbus-org.freedesktop.timesync1.service → /lib/systemd/system/systemd-timesyncd.service.
+Created symlink /etc/systemd/system/sysinit.target.wants/systemd-timesyncd.service → /lib/systemd/system/systemd-timesyncd.service.
+Setting up systemd (245.4-4ubuntu3.24) ...
+Created symlink /etc/systemd/system/getty.target.wants/getty@tty1.service → /lib/systemd/system/getty@.service.
+Created symlink /etc/systemd/system/multi-user.target.wants/remote-fs.target → /lib/systemd/system/remote-fs.target.
+Created symlink /etc/systemd/system/dbus-org.freedesktop.resolve1.service → /lib/systemd/system/systemd-resolved.service.
+Created symlink /etc/systemd/system/multi-user.target.wants/systemd-resolved.service → /lib/systemd/system/systemd-resolved.service.
+ln: failed to create symbolic link '/etc/resolv.conf': Device or resource busy
+Created symlink /etc/systemd/system/multi-user.target.wants/ondemand.service → /lib/systemd/system/ondemand.service.
+Created symlink /etc/systemd/system/sysinit.target.wants/systemd-pstore.service → /lib/systemd/system/systemd-pstore.service.
+Initializing machine ID from random generator.
+Selecting previously unselected package systemd-sysv.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 15300 files and directories currently installed.)
+Preparing to unpack .../00-systemd-sysv_245.4-4ubuntu3.24_arm64.deb ...
+Unpacking systemd-sysv (245.4-4ubuntu3.24) ...
+Preparing to unpack .../01-gpg-wks-client_2.2.19-3ubuntu2.5_arm64.deb ...
+Unpacking gpg-wks-client (2.2.19-3ubuntu2.5) over (2.2.19-3ubuntu2.2) ...
+Preparing to unpack .../02-dirmngr_2.2.19-3ubuntu2.5_arm64.deb ...
+Unpacking dirmngr (2.2.19-3ubuntu2.5) over (2.2.19-3ubuntu2.2) ...
+Preparing to unpack .../03-gpg-wks-server_2.2.19-3ubuntu2.5_arm64.deb ...
+Unpacking gpg-wks-server (2.2.19-3ubuntu2.5) over (2.2.19-3ubuntu2.2) ...
+Preparing to unpack .../04-gnupg-utils_2.2.19-3ubuntu2.5_arm64.deb ...
+Unpacking gnupg-utils (2.2.19-3ubuntu2.5) over (2.2.19-3ubuntu2.2) ...
+Preparing to unpack .../05-gpg-agent_2.2.19-3ubuntu2.5_arm64.deb ...
+Unpacking gpg-agent (2.2.19-3ubuntu2.5) over (2.2.19-3ubuntu2.2) ...
+Preparing to unpack .../06-gpg_2.2.19-3ubuntu2.5_arm64.deb ...
+Unpacking gpg (2.2.19-3ubuntu2.5) over (2.2.19-3ubuntu2.2) ...
+Preparing to unpack .../07-gpgconf_2.2.19-3ubuntu2.5_arm64.deb ...
+Unpacking gpgconf (2.2.19-3ubuntu2.5) over (2.2.19-3ubuntu2.2) ...
+Preparing to unpack .../08-gnupg-l10n_2.2.19-3ubuntu2.5_all.deb ...
+Unpacking gnupg-l10n (2.2.19-3ubuntu2.5) over (2.2.19-3ubuntu2.2) ...
+Preparing to unpack .../09-gnupg_2.2.19-3ubuntu2.5_all.deb ...
+Unpacking gnupg (2.2.19-3ubuntu2.5) over (2.2.19-3ubuntu2.2) ...
+Preparing to unpack .../10-gpgsm_2.2.19-3ubuntu2.5_arm64.deb ...
+Unpacking gpgsm (2.2.19-3ubuntu2.5) over (2.2.19-3ubuntu2.2) ...
+Preparing to unpack .../11-gpgv_2.2.19-3ubuntu2.5_arm64.deb ...
+Unpacking gpgv (2.2.19-3ubuntu2.5) over (2.2.19-3ubuntu2.2) ...
+Setting up gpgv (2.2.19-3ubuntu2.5) ...
+Selecting previously unselected package libdbus-1-3:arm64.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 15317 files and directories currently installed.)
+Preparing to unpack .../00-libdbus-1-3_1.12.16-2ubuntu2.3_arm64.deb ...
+Unpacking libdbus-1-3:arm64 (1.12.16-2ubuntu2.3) ...
+Selecting previously unselected package dbus.
+Preparing to unpack .../01-dbus_1.12.16-2ubuntu2.3_arm64.deb ...
+Unpacking dbus (1.12.16-2ubuntu2.3) ...
+Selecting previously unselected package distro-info-data.
+Preparing to unpack .../02-distro-info-data_2026.10.12-0ubuntu0.20.04.1_all.deb ...
+Unpacking distro-info-data (2026.10.12-0ubuntu0.20.04.1) ...
+Selecting previously unselected package libmagic-mgc.
+Preparing to unpack .../03-libmagic-mgc_1%3a5.38-4_arm64.deb ...
+Unpacking libmagic-mgc (1:5.38-4) ...
+Selecting previously unselected package libmagic1:arm64.
+Preparing to unpack .../04-libmagic1_1%3a5.38-4_arm64.deb ...
+Unpacking libmagic1:arm64 (1:5.38-4) ...
+Selecting previously unselected package file.
+Preparing to unpack .../05-file_1%3a5.38-4_arm64.deb ...
+Unpacking file (1:5.38-4) ...
+Selecting previously unselected package libglib2.0-0:arm64.
+Preparing to unpack .../06-libglib2.0-0_2.64.6-1~ubuntu20.04.9_arm64.deb ...
+Unpacking libglib2.0-0:arm64 (2.64.6-1~ubuntu20.04.9) ...
+Selecting previously unselected package libgirepository-1.0-1:arm64.
+Preparing to unpack .../07-libgirepository-1.0-1_1.64.1-1~ubuntu20.04.1_arm64.deb ...
+Unpacking libgirepository-1.0-1:arm64 (1.64.1-1~ubuntu20.04.1) ...
+Selecting previously unselected package gir1.2-glib-2.0:arm64.
+Preparing to unpack .../08-gir1.2-glib-2.0_1.64.1-1~ubuntu20.04.1_arm64.deb ...
+Unpacking gir1.2-glib-2.0:arm64 (1.64.1-1~ubuntu20.04.1) ...
+Selecting previously unselected package libcap2-bin.
+Preparing to unpack .../09-libcap2-bin_1%3a2.32-1ubuntu0.2_arm64.deb ...
+Unpacking libcap2-bin (1:2.32-1ubuntu0.2) ...
+Selecting previously unselected package libelf1:arm64.
+Preparing to unpack .../10-libelf1_0.176-1.1ubuntu0.1_arm64.deb ...
+Unpacking libelf1:arm64 (0.176-1.1ubuntu0.1) ...
+Selecting previously unselected package libglib2.0-data.
+Preparing to unpack .../11-libglib2.0-data_2.64.6-1~ubuntu20.04.9_all.deb ...
+Unpacking libglib2.0-data (2.64.6-1~ubuntu20.04.9) ...
+Selecting previously unselected package tzdata.
+Preparing to unpack .../12-tzdata_2025b-0ubuntu0.20.04.1_all.deb ...
+Unpacking tzdata (2025b-0ubuntu0.20.04.1) ...
+Selecting previously unselected package libicu66:arm64.
+Preparing to unpack .../13-libicu66_66.1-2ubuntu2.1_arm64.deb ...
+Unpacking libicu66:arm64 (66.1-2ubuntu2.1) ...
+Selecting previously unselected package libpam-systemd:arm64.
+Preparing to unpack .../14-libpam-systemd_245.4-4ubuntu3.24_arm64.deb ...
+Unpacking libpam-systemd:arm64 (245.4-4ubuntu3.24) ...
+Selecting previously unselected package libxml2:arm64.
+Preparing to unpack .../15-libxml2_2.9.10+dfsg-5ubuntu0.20.04.10_arm64.deb ...
+Unpacking libxml2:arm64 (2.9.10+dfsg-5ubuntu0.20.04.10) ...
+Selecting previously unselected package libyaml-0-2:arm64.
+Preparing to unpack .../16-libyaml-0-2_0.2.2-1_arm64.deb ...
+Unpacking libyaml-0-2:arm64 (0.2.2-1) ...
+Selecting previously unselected package lsb-release.
+Preparing to unpack .../17-lsb-release_11.1.0ubuntu2_all.deb ...
+Unpacking lsb-release (11.1.0ubuntu2) ...
+Selecting previously unselected package python3-dbus.
+Preparing to unpack .../18-python3-dbus_1.2.16-1build1_arm64.deb ...
+Unpacking python3-dbus (1.2.16-1build1) ...
+Selecting previously unselected package python3-gi.
+Preparing to unpack .../19-python3-gi_3.36.0-1_arm64.deb ...
+Unpacking python3-gi (3.36.0-1) ...
+Selecting previously unselected package python3-pkg-resources.
+Preparing to unpack .../20-python3-pkg-resources_45.2.0-1ubuntu0.3_all.deb ...
+Unpacking python3-pkg-resources (45.2.0-1ubuntu0.3) ...
+Selecting previously unselected package python3-six.
+Preparing to unpack .../21-python3-six_1.14.0-2_all.deb ...
+Unpacking python3-six (1.14.0-2) ...
+Selecting previously unselected package iso-codes.
+Preparing to unpack .../22-iso-codes_4.4-1_all.deb ...
+Unpacking iso-codes (4.4-1) ...
+Selecting previously unselected package libkrb5support0:arm64.
+Preparing to unpack .../23-libkrb5support0_1.17-6ubuntu4.11_arm64.deb ...
+Unpacking libkrb5support0:arm64 (1.17-6ubuntu4.11) ...
+Selecting previously unselected package libk5crypto3:arm64.
+Preparing to unpack .../24-libk5crypto3_1.17-6ubuntu4.11_arm64.deb ...
+Unpacking libk5crypto3:arm64 (1.17-6ubuntu4.11) ...
+Selecting previously unselected package libkeyutils1:arm64.
+Preparing to unpack .../25-libkeyutils1_1.6-6ubuntu1.1_arm64.deb ...
+Unpacking libkeyutils1:arm64 (1.6-6ubuntu1.1) ...
+Selecting previously unselected package libkrb5-3:arm64.
+Preparing to unpack .../26-libkrb5-3_1.17-6ubuntu4.11_arm64.deb ...
+Unpacking libkrb5-3:arm64 (1.17-6ubuntu4.11) ...
+Selecting previously unselected package libgssapi-krb5-2:arm64.
+Preparing to unpack .../27-libgssapi-krb5-2_1.17-6ubuntu4.11_arm64.deb ...
+Unpacking libgssapi-krb5-2:arm64 (1.17-6ubuntu4.11) ...
+Selecting previously unselected package liblmdb0:arm64.
+Preparing to unpack .../28-liblmdb0_0.9.24-1_arm64.deb ...
+Unpacking liblmdb0:arm64 (0.9.24-1) ...
+Selecting previously unselected package libpolkit-gobject-1-0:arm64.
+Preparing to unpack .../29-libpolkit-gobject-1-0_0.105-26ubuntu1.3_arm64.deb ...
+Unpacking libpolkit-gobject-1-0:arm64 (0.105-26ubuntu1.3) ...
+Selecting previously unselected package libpsl5:arm64.
+Preparing to unpack .../30-libpsl5_0.21.0-1ubuntu1_arm64.deb ...
+Unpacking libpsl5:arm64 (0.21.0-1ubuntu1) ...
+Selecting previously unselected package python-apt-common.
+Preparing to unpack .../31-python-apt-common_2.0.1ubuntu0.20.04.1_all.deb ...
+Unpacking python-apt-common (2.0.1ubuntu0.20.04.1) ...
+Selecting previously unselected package python3-apt.
+Preparing to unpack .../32-python3-apt_2.0.1ubuntu0.20.04.1_arm64.deb ...
+Unpacking python3-apt (2.0.1ubuntu0.20.04.1) ...
+Preparing to unpack .../33-libctf0_2.34-6ubuntu1.11_arm64.deb ...
+Unpacking libctf0:arm64 (2.34-6ubuntu1.11) over (2.34-6ubuntu1.10) ...
+Preparing to unpack .../34-binutils-aarch64-linux-gnu_2.34-6ubuntu1.11_arm64.deb ...
+Unpacking binutils-aarch64-linux-gnu (2.34-6ubuntu1.11) over (2.34-6ubuntu1.10) ...
+Preparing to unpack .../35-libbinutils_2.34-6ubuntu1.11_arm64.deb ...
+Unpacking libbinutils:arm64 (2.34-6ubuntu1.11) over (2.34-6ubuntu1.10) ...
+Preparing to unpack .../36-binutils_2.34-6ubuntu1.11_arm64.deb ...
+Unpacking binutils (2.34-6ubuntu1.11) over (2.34-6ubuntu1.10) ...
+Preparing to unpack .../37-binutils-common_2.34-6ubuntu1.11_arm64.deb ...
+Unpacking binutils-common:arm64 (2.34-6ubuntu1.11) over (2.34-6ubuntu1.10) ...
+Selecting previously unselected package libbrotli1:arm64.
+Preparing to unpack .../38-libbrotli1_1.0.7-6ubuntu0.1_arm64.deb ...
+Unpacking libbrotli1:arm64 (1.0.7-6ubuntu0.1) ...
+Selecting previously unselected package libnghttp2-14:arm64.
+Preparing to unpack .../39-libnghttp2-14_1.40.0-1ubuntu0.3_arm64.deb ...
+Unpacking libnghttp2-14:arm64 (1.40.0-1ubuntu0.3) ...
+Selecting previously unselected package librtmp1:arm64.
+Preparing to unpack .../40-librtmp1_2.4+20151223.gitfa8646d.1-2build1_arm64.deb ...
+Unpacking librtmp1:arm64 (2.4+20151223.gitfa8646d.1-2build1) ...
+Selecting previously unselected package libssh-4:arm64.
+Preparing to unpack .../41-libssh-4_0.9.3-2ubuntu2.5_arm64.deb ...
+Unpacking libssh-4:arm64 (0.9.3-2ubuntu2.5) ...
+Selecting previously unselected package libcurl4:arm64.
+Preparing to unpack .../42-libcurl4_7.68.0-1ubuntu2.25_arm64.deb ...
+Unpacking libcurl4:arm64 (7.68.0-1ubuntu2.25) ...
+Selecting previously unselected package curl.
+Preparing to unpack .../43-curl_7.68.0-1ubuntu2.25_arm64.deb ...
+Unpacking curl (7.68.0-1ubuntu2.25) ...
+Selecting previously unselected package dbus-user-session.
+Preparing to unpack .../44-dbus-user-session_1.12.16-2ubuntu2.3_arm64.deb ...
+Unpacking dbus-user-session (1.12.16-2ubuntu2.3) ...
+Selecting previously unselected package libdconf1:arm64.
+Preparing to unpack .../45-libdconf1_0.36.0-1_arm64.deb ...
+Unpacking libdconf1:arm64 (0.36.0-1) ...
+Selecting previously unselected package dconf-service.
+Preparing to unpack .../46-dconf-service_0.36.0-1_arm64.deb ...
+Unpacking dconf-service (0.36.0-1) ...
+Selecting previously unselected package dconf-gsettings-backend:arm64.
+Preparing to unpack .../47-dconf-gsettings-backend_0.36.0-1_arm64.deb ...
+Unpacking dconf-gsettings-backend:arm64 (0.36.0-1) ...
+Selecting previously unselected package libpackagekit-glib2-18:arm64.
+Preparing to unpack .../48-libpackagekit-glib2-18_1.1.13-2ubuntu1.1_arm64.deb ...
+Unpacking libpackagekit-glib2-18:arm64 (1.1.13-2ubuntu1.1) ...
+Selecting previously unselected package gir1.2-packagekitglib-1.0.
+Preparing to unpack .../49-gir1.2-packagekitglib-1.0_1.1.13-2ubuntu1.1_arm64.deb ...
+Unpacking gir1.2-packagekitglib-1.0 (1.1.13-2ubuntu1.1) ...
+Selecting previously unselected package libcurl3-gnutls:arm64.
+Preparing to unpack .../50-libcurl3-gnutls_7.68.0-1ubuntu2.25_arm64.deb ...
+Unpacking libcurl3-gnutls:arm64 (7.68.0-1ubuntu2.25) ...
+Selecting previously unselected package liberror-perl.
+Preparing to unpack .../51-liberror-perl_0.17029-1_all.deb ...
+Unpacking liberror-perl (0.17029-1) ...
+Selecting previously unselected package git-man.
+Preparing to unpack .../52-git-man_1%3a2.25.1-1ubuntu3.14_all.deb ...
+Unpacking git-man (1:2.25.1-1ubuntu3.14) ...
+Selecting previously unselected package git.
+Preparing to unpack .../53-git_1%3a2.25.1-1ubuntu3.14_arm64.deb ...
+Unpacking git (1:2.25.1-1ubuntu3.14) ...
+Selecting previously unselected package libproxy1v5:arm64.
+Preparing to unpack .../54-libproxy1v5_0.4.15-10ubuntu1.2_arm64.deb ...
+Unpacking libproxy1v5:arm64 (0.4.15-10ubuntu1.2) ...
+Selecting previously unselected package glib-networking-common.
+Preparing to unpack .../55-glib-networking-common_2.64.2-1ubuntu0.1_all.deb ...
+Unpacking glib-networking-common (2.64.2-1ubuntu0.1) ...
+Selecting previously unselected package glib-networking-services.
+Preparing to unpack .../56-glib-networking-services_2.64.2-1ubuntu0.1_arm64.deb ...
+Unpacking glib-networking-services (2.64.2-1ubuntu0.1) ...
+Selecting previously unselected package gsettings-desktop-schemas.
+Preparing to unpack .../57-gsettings-desktop-schemas_3.36.0-1ubuntu1_all.deb ...
+Unpacking gsettings-desktop-schemas (3.36.0-1ubuntu1) ...
+Selecting previously unselected package glib-networking:arm64.
+Preparing to unpack .../58-glib-networking_2.64.2-1ubuntu0.1_arm64.deb ...
+Unpacking glib-networking:arm64 (2.64.2-1ubuntu0.1) ...
+Selecting previously unselected package libsoup2.4-1:arm64.
+Preparing to unpack .../59-libsoup2.4-1_2.70.0-1ubuntu0.5_arm64.deb ...
+Unpacking libsoup2.4-1:arm64 (2.70.0-1ubuntu0.5) ...
+Selecting previously unselected package libstemmer0d:arm64.
+Preparing to unpack .../60-libstemmer0d_0+svn585-2_arm64.deb ...
+Unpacking libstemmer0d:arm64 (0+svn585-2) ...
+Selecting previously unselected package libappstream4:arm64.
+Preparing to unpack .../61-libappstream4_0.12.10-2_arm64.deb ...
+Unpacking libappstream4:arm64 (0.12.10-2) ...
+Selecting previously unselected package libglib2.0-bin.
+Preparing to unpack .../62-libglib2.0-bin_2.64.6-1~ubuntu20.04.9_arm64.deb ...
+Unpacking libglib2.0-bin (2.64.6-1~ubuntu20.04.9) ...
+Selecting previously unselected package libgstreamer1.0-0:arm64.
+Preparing to unpack .../63-libgstreamer1.0-0_1.16.3-0ubuntu1.2_arm64.deb ...
+Unpacking libgstreamer1.0-0:arm64 (1.16.3-0ubuntu1.2) ...
+Selecting previously unselected package libpolkit-agent-1-0:arm64.
+Preparing to unpack .../64-libpolkit-agent-1-0_0.105-26ubuntu1.3_arm64.deb ...
+Unpacking libpolkit-agent-1-0:arm64 (0.105-26ubuntu1.3) ...
+Selecting previously unselected package ninja-build.
+Preparing to unpack .../65-ninja-build_1.10.0-1build1_arm64.deb ...
+Unpacking ninja-build (1.10.0-1build1) ...
+Selecting previously unselected package policykit-1.
+Preparing to unpack .../66-policykit-1_0.105-26ubuntu1.3_arm64.deb ...
+Unpacking policykit-1 (0.105-26ubuntu1.3) ...
+Selecting previously unselected package python3-certifi.
+Preparing to unpack .../67-python3-certifi_2019.11.28-1_all.deb ...
+Unpacking python3-certifi (2019.11.28-1) ...
+Selecting previously unselected package python3-chardet.
+Preparing to unpack .../68-python3-chardet_3.0.4-4build1_all.deb ...
+Unpacking python3-chardet (3.0.4-4build1) ...
+Selecting previously unselected package python3-idna.
+Preparing to unpack .../69-python3-idna_2.8-1ubuntu0.1_all.deb ...
+Unpacking python3-idna (2.8-1ubuntu0.1) ...
+Selecting previously unselected package python3-urllib3.
+Preparing to unpack .../70-python3-urllib3_1.25.8-2ubuntu0.4_all.deb ...
+Unpacking python3-urllib3 (1.25.8-2ubuntu0.4) ...
+Selecting previously unselected package python3-requests.
+Preparing to unpack .../71-python3-requests_2.22.0-2ubuntu1.1_all.deb ...
+Unpacking python3-requests (2.22.0-2ubuntu1.1) ...
+Selecting previously unselected package python3-requests-unixsocket.
+Preparing to unpack .../72-python3-requests-unixsocket_0.2.0-2_all.deb ...
+Unpacking python3-requests-unixsocket (0.2.0-2) ...
+Selecting previously unselected package python3-software-properties.
+Preparing to unpack .../73-python3-software-properties_0.99.9.12_all.deb ...
+Unpacking python3-software-properties (0.99.9.12) ...
+Selecting previously unselected package packagekit.
+Preparing to unpack .../74-packagekit_1.1.13-2ubuntu1.1_arm64.deb ...
+Unpacking packagekit (1.1.13-2ubuntu1.1) ...
+Selecting previously unselected package software-properties-common.
+Preparing to unpack .../75-software-properties-common_0.99.9.12_all.deb ...
+Unpacking software-properties-common (0.99.9.12) ...
+Setting up liblmdb0:arm64 (0.9.24-1) ...
+Setting up systemd-sysv (245.4-4ubuntu3.24) ...
+Setting up libkeyutils1:arm64 (1.6-6ubuntu1.1) ...
+Setting up libproxy1v5:arm64 (0.4.15-10ubuntu1.2) ...
+Setting up libpsl5:arm64 (0.21.0-1ubuntu1) ...
+Setting up mime-support (3.64ubuntu1) ...
+Setting up libmagic-mgc (1:5.38-4) ...
+Setting up libyaml-0-2:arm64 (0.2.2-1) ...
+Setting up libglib2.0-0:arm64 (2.64.6-1~ubuntu20.04.9) ...
+Setting up distro-info-data (2026.10.12-0ubuntu0.20.04.1) ...
+Setting up libbrotli1:arm64 (1.0.7-6ubuntu0.1) ...
+Setting up libsqlite3-0:arm64 (3.31.1-4ubuntu0.7) ...
+Setting up binutils-common:arm64 (2.34-6ubuntu1.11) ...
+Setting up libnghttp2-14:arm64 (1.40.0-1ubuntu0.3) ...
+Setting up libmagic1:arm64 (1:5.38-4) ...
+Setting up libpackagekit-glib2-18:arm64 (1.1.13-2ubuntu1.1) ...
+Setting up file (1:5.38-4) ...
+Setting up ninja-build (1.10.0-1build1) ...
+Setting up libkrb5support0:arm64 (1.17-6ubuntu4.11) ...
+Setting up tzdata (2025b-0ubuntu0.20.04.1) ...
+
+Current default time zone: 'Etc/UTC'
+Local time is now:      Mon Dec 28 12:31:09 UTC 2026.
+Universal Time is now:  Mon Dec 28 12:31:09 UTC 2026.
+Run 'dpkg-reconfigure tzdata' if you wish to change it.
+
+Setting up libcap2-bin (1:2.32-1ubuntu0.2) ...
+Setting up liberror-perl (0.17029-1) ...
+Setting up libdconf1:arm64 (0.36.0-1) ...
+Setting up libglib2.0-data (2.64.6-1~ubuntu20.04.9) ...
+Setting up gnupg-l10n (2.2.19-3ubuntu2.5) ...
+Setting up librtmp1:arm64 (2.4+20151223.gitfa8646d.1-2build1) ...
+Setting up libdbus-1-3:arm64 (1.12.16-2ubuntu2.3) ...
+Setting up dbus (1.12.16-2ubuntu2.3) ...
+Setting up libk5crypto3:arm64 (1.17-6ubuntu4.11) ...
+Setting up python-apt-common (2.0.1ubuntu0.20.04.1) ...
+Setting up gpgconf (2.2.19-3ubuntu2.5) ...
+Setting up libpam-systemd:arm64 (245.4-4ubuntu3.24) ...
+Setting up git-man (1:2.25.1-1ubuntu3.14) ...
+Setting up libgirepository-1.0-1:arm64 (1.64.1-1~ubuntu20.04.1) ...
+Setting up libkrb5-3:arm64 (1.17-6ubuntu4.11) ...
+Setting up libstemmer0d:arm64 (0+svn585-2) ...
+Setting up libmpdec2:arm64 (2.4.2-3) ...
+Setting up glib-networking-common (2.64.2-1ubuntu0.1) ...
+Setting up libbinutils:arm64 (2.34-6ubuntu1.11) ...
+Setting up libpython3.8-stdlib:arm64 (3.8.10-0ubuntu1~20.04.18) ...
+Setting up python3.8 (3.8.10-0ubuntu1~20.04.18) ...
+Setting up libelf1:arm64 (0.176-1.1ubuntu0.1) ...
+Setting up iso-codes (4.4-1) ...
+Setting up gpg (2.2.19-3ubuntu2.5) ...
+Setting up libpolkit-gobject-1-0:arm64 (0.105-26ubuntu1.3) ...
+Setting up libgstreamer1.0-0:arm64 (1.16.3-0ubuntu1.2) ...
+Setcap worked! gst-ptp-helper is not suid!
+Setting up libpython3-stdlib:arm64 (3.8.2-0ubuntu2) ...
+Setting up gnupg-utils (2.2.19-3ubuntu2.5) ...
+Setting up libctf0:arm64 (2.34-6ubuntu1.11) ...
+Setting up glib-networking-services (2.64.2-1ubuntu0.1) ...
+Setting up gpg-agent (2.2.19-3ubuntu2.5) ...
+Setting up libicu66:arm64 (66.1-2ubuntu2.1) ...
+Setting up gpgsm (2.2.19-3ubuntu2.5) ...
+Setting up libglib2.0-bin (2.64.6-1~ubuntu20.04.9) ...
+Setting up binutils-aarch64-linux-gnu (2.34-6ubuntu1.11) ...
+Setting up python3 (3.8.2-0ubuntu2) ...
+Setting up binutils (2.34-6ubuntu1.11) ...
+Setting up python3-six (1.14.0-2) ...
+Setting up dirmngr (2.2.19-3ubuntu2.5) ...
+Setting up dbus-user-session (1.12.16-2ubuntu2.3) ...
+Setting up python3-certifi (2019.11.28-1) ...
+Setting up libgssapi-krb5-2:arm64 (1.17-6ubuntu4.11) ...
+Setting up python3-idna (2.8-1ubuntu0.1) ...
+Setting up gir1.2-glib-2.0:arm64 (1.64.1-1~ubuntu20.04.1) ...
+Setting up libssh-4:arm64 (0.9.3-2ubuntu2.5) ...
+Setting up python3-urllib3 (1.25.8-2ubuntu0.4) ...
+Setting up gpg-wks-server (2.2.19-3ubuntu2.5) ...
+Setting up libcurl4:arm64 (7.68.0-1ubuntu2.25) ...
+Setting up libpolkit-agent-1-0:arm64 (0.105-26ubuntu1.3) ...
+Setting up curl (7.68.0-1ubuntu2.25) ...
+Setting up lsb-release (11.1.0ubuntu2) ...
+Setting up libxml2:arm64 (2.9.10+dfsg-5ubuntu0.20.04.10) ...
+Setting up policykit-1 (0.105-26ubuntu1.3) ...
+Setting up python3-pkg-resources (45.2.0-1ubuntu0.3) ...
+Setting up python3-dbus (1.2.16-1build1) ...
+Setting up gpg-wks-client (2.2.19-3ubuntu2.5) ...
+Setting up python3-apt (2.0.1ubuntu0.20.04.1) ...
+Setting up libcurl3-gnutls:arm64 (7.68.0-1ubuntu2.25) ...
+Setting up dconf-service (0.36.0-1) ...
+Setting up gir1.2-packagekitglib-1.0 (1.1.13-2ubuntu1.1) ...
+Setting up python3-chardet (3.0.4-4build1) ...
+Setting up python3-gi (3.36.0-1) ...
+Setting up python3-requests (2.22.0-2ubuntu1.1) ...
+Setting up git (1:2.25.1-1ubuntu3.14) ...
+Setting up gnupg (2.2.19-3ubuntu2.5) ...
+Setting up dconf-gsettings-backend:arm64 (0.36.0-1) ...
+Setting up python3-requests-unixsocket (0.2.0-2) ...
+Setting up python3-software-properties (0.99.9.12) ...
+Setting up gsettings-desktop-schemas (3.36.0-1ubuntu1) ...
+Setting up glib-networking:arm64 (2.64.2-1ubuntu0.1) ...
+Setting up libsoup2.4-1:arm64 (2.70.0-1ubuntu0.5) ...
+Setting up libappstream4:arm64 (0.12.10-2) ...
+Setting up packagekit (1.1.13-2ubuntu1.1) ...
+invoke-rc.d: could not determine current runlevel
+invoke-rc.d: policy-rc.d denied execution of force-reload.
+Failed to open connection to "system" message bus: Failed to connect to socket /var/run/dbus/system_bus_socket: No such file or directory
+Created symlink /etc/systemd/user/sockets.target.wants/pk-debconf-helper.socket → /usr/lib/systemd/user/pk-debconf-helper.socket.
+Setting up software-properties-common (0.99.9.12) ...
+Processing triggers for systemd (245.4-4ubuntu3.24) ...
+Processing triggers for libc-bin (2.31-0ubuntu9.16) ...
+Processing triggers for dbus (1.12.16-2ubuntu2.3) ...
+Get:1 https://apt.kitware.com/ubuntu focal InRelease [15.5 kB]
+Get:2 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal InRelease [24.6 kB]
+Hit:3 http://ports.ubuntu.com/ubuntu-ports focal InRelease
+Get:4 https://apt.kitware.com/ubuntu focal/main arm64 Packages [171 kB]
+Hit:5 http://ports.ubuntu.com/ubuntu-ports focal-updates InRelease
+Hit:6 http://ports.ubuntu.com/ubuntu-ports focal-backports InRelease
+Get:7 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 Packages [55.1 kB]
+Hit:8 http://ports.ubuntu.com/ubuntu-ports focal-security InRelease
+Fetched 266 kB in 1s (300 kB/s)
+Reading package lists...
+Hit:1 http://ports.ubuntu.com/ubuntu-ports focal InRelease
+Hit:2 https://apt.kitware.com/ubuntu focal InRelease
+Hit:3 http://ports.ubuntu.com/ubuntu-ports focal-updates InRelease
+Hit:4 http://ports.ubuntu.com/ubuntu-ports focal-backports InRelease
+Hit:5 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal InRelease
+Hit:6 http://ports.ubuntu.com/ubuntu-ports focal-security InRelease
+Reading package lists...
+== g++-13 availability (focal arm64 PPA) ==
+g++-13:
+  Candidate: 13.1.0-8ubuntu1~20.04.2
+g++-12:
+  Candidate: 12.5.0-8ubuntu2~20~ppa3
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following additional packages will be installed:
+  cpp-12 cpp-13 gcc-12-base gcc-13-base gcc-16-base libasan8 libatomic1
+  libcc1-0 libgcc-12-dev libgcc-13-dev libgcc-s1 libgomp1 libhwasan0 libitm1
+  liblsan0 libstdc++-12-dev libstdc++-13-dev libstdc++6 libtsan2 libubsan1
+Suggested packages:
+  cmake-doc gcc-12-locales cpp-12-doc gcc-13-locales cpp-13-doc gcc-12-doc
+  gcc-13-doc libstdc++-12-doc libstdc++-13-doc
+The following NEW packages will be installed:
+  cmake cpp-12 cpp-13 g++-12 g++-13 gcc-12 gcc-12-base gcc-13 gcc-13-base
+  gcc-16-base libasan8 libgcc-12-dev libgcc-13-dev libhwasan0 libstdc++-12-dev
+  libstdc++-13-dev libtsan2
+The following packages will be upgraded:
+  libatomic1 libcc1-0 libgcc-s1 libgomp1 libitm1 liblsan0 libstdc++6 libubsan1
+8 upgraded, 17 newly installed, 0 to remove and 12 not upgraded.
+Need to get 262 MB of archives.
+After this operation, 1182 MB of additional disk space will be used.
+Get:1 https://apt.kitware.com/ubuntu focal/main arm64 cmake arm64 4.5.2-0kitware1ubuntu20.04.1 [16.5 MB]
+Get:2 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 gcc-16-base arm64 16-20260315-1ubuntu1~20~ppa1 [19.7 kB]
+Get:3 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 libgcc-s1 arm64 16-20260315-1ubuntu1~20~ppa1 [53.6 kB]
+Get:4 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 libstdc++6 arm64 16-20260315-1ubuntu1~20~ppa1 [672 kB]
+Get:5 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 gcc-12-base arm64 12.5.0-8ubuntu2~20~ppa3 [19.5 kB]
+Get:6 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 cpp-12 arm64 12.5.0-8ubuntu2~20~ppa3 [8273 kB]
+Get:7 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 gcc-13-base arm64 13.1.0-8ubuntu1~20.04.2 [19.1 kB]
+Get:8 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 cpp-13 arm64 13.1.0-8ubuntu1~20.04.2 [60.3 MB]
+Get:9 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 libcc1-0 arm64 16-20260315-1ubuntu1~20~ppa1 [40.4 kB]
+Get:10 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 libgomp1 arm64 16-20260315-1ubuntu1~20~ppa1 [134 kB]
+Get:11 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 libitm1 arm64 16-20260315-1ubuntu1~20~ppa1 [24.1 kB]
+Get:12 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 libatomic1 arm64 16-20260315-1ubuntu1~20~ppa1 [10.0 kB]
+Get:13 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 libasan8 arm64 16-20260315-1ubuntu1~20~ppa1 [2883 kB]
+Get:14 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 liblsan0 arm64 16-20260315-1ubuntu1~20~ppa1 [1240 kB]
+Get:15 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 libtsan2 arm64 16-20260315-1ubuntu1~20~ppa1 [2536 kB]
+Get:16 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 libubsan1 arm64 16-20260315-1ubuntu1~20~ppa1 [1103 kB]
+Get:17 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 libhwasan0 arm64 16-20260315-1ubuntu1~20~ppa1 [1538 kB]
+Get:18 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 libgcc-12-dev arm64 12.5.0-8ubuntu2~20~ppa3 [990 kB]
+Get:19 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 gcc-12 arm64 12.5.0-8ubuntu2~20~ppa3 [16.8 MB]
+Get:20 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 libstdc++-12-dev arm64 12.5.0-8ubuntu2~20~ppa3 [2289 kB]
+Get:21 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 g++-12 arm64 12.5.0-8ubuntu2~20~ppa3 [9502 kB]
+Get:22 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 libgcc-13-dev arm64 13.1.0-8ubuntu1~20.04.2 [2263 kB]
+Get:23 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 gcc-13 arm64 13.1.0-8ubuntu1~20.04.2 [67.9 MB]
+Get:24 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 libstdc++-13-dev arm64 13.1.0-8ubuntu1~20.04.2 [2171 kB]
+Get:25 http://ppa.launchpad.net/ubuntu-toolchain-r/test/ubuntu focal/main arm64 g++-13 arm64 13.1.0-8ubuntu1~20.04.2 [65.1 MB]
+debconf: delaying package configuration, since apt-utils is not installed
+Fetched 262 MB in 5s (49.8 MB/s)
+Selecting previously unselected package gcc-16-base:arm64.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 20399 files and directories currently installed.)
+Preparing to unpack .../gcc-16-base_16-20260315-1ubuntu1~20~ppa1_arm64.deb ...
+Unpacking gcc-16-base:arm64 (16-20260315-1ubuntu1~20~ppa1) ...
+Setting up gcc-16-base:arm64 (16-20260315-1ubuntu1~20~ppa1) ...
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 20404 files and directories currently installed.)
+Preparing to unpack .../libgcc-s1_16-20260315-1ubuntu1~20~ppa1_arm64.deb ...
+Unpacking libgcc-s1:arm64 (16-20260315-1ubuntu1~20~ppa1) over (10.5.0-1ubuntu1~20.04) ...
+Setting up libgcc-s1:arm64 (16-20260315-1ubuntu1~20~ppa1) ...
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 20404 files and directories currently installed.)
+Preparing to unpack .../libstdc++6_16-20260315-1ubuntu1~20~ppa1_arm64.deb ...
+Unpacking libstdc++6:arm64 (16-20260315-1ubuntu1~20~ppa1) over (10.5.0-1ubuntu1~20.04) ...
+Setting up libstdc++6:arm64 (16-20260315-1ubuntu1~20~ppa1) ...
+Selecting previously unselected package cmake.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 20404 files and directories currently installed.)
+Preparing to unpack .../00-cmake_4.5.2-0kitware1ubuntu20.04.1_arm64.deb ...
+Unpacking cmake (4.5.2-0kitware1ubuntu20.04.1) ...
+Selecting previously unselected package gcc-12-base:arm64.
+Preparing to unpack .../01-gcc-12-base_12.5.0-8ubuntu2~20~ppa3_arm64.deb ...
+Unpacking gcc-12-base:arm64 (12.5.0-8ubuntu2~20~ppa3) ...
+Selecting previously unselected package cpp-12.
+Preparing to unpack .../02-cpp-12_12.5.0-8ubuntu2~20~ppa3_arm64.deb ...
+Unpacking cpp-12 (12.5.0-8ubuntu2~20~ppa3) ...
+Selecting previously unselected package gcc-13-base:arm64.
+Preparing to unpack .../03-gcc-13-base_13.1.0-8ubuntu1~20.04.2_arm64.deb ...
+Unpacking gcc-13-base:arm64 (13.1.0-8ubuntu1~20.04.2) ...
+Selecting previously unselected package cpp-13.
+Preparing to unpack .../04-cpp-13_13.1.0-8ubuntu1~20.04.2_arm64.deb ...
+Unpacking cpp-13 (13.1.0-8ubuntu1~20.04.2) ...
+Preparing to unpack .../05-libcc1-0_16-20260315-1ubuntu1~20~ppa1_arm64.deb ...
+Unpacking libcc1-0:arm64 (16-20260315-1ubuntu1~20~ppa1) over (10.5.0-1ubuntu1~20.04) ...
+Preparing to unpack .../06-libgomp1_16-20260315-1ubuntu1~20~ppa1_arm64.deb ...
+Unpacking libgomp1:arm64 (16-20260315-1ubuntu1~20~ppa1) over (10.5.0-1ubuntu1~20.04) ...
+Preparing to unpack .../07-libitm1_16-20260315-1ubuntu1~20~ppa1_arm64.deb ...
+Unpacking libitm1:arm64 (16-20260315-1ubuntu1~20~ppa1) over (10.5.0-1ubuntu1~20.04) ...
+Preparing to unpack .../08-libatomic1_16-20260315-1ubuntu1~20~ppa1_arm64.deb ...
+Unpacking libatomic1:arm64 (16-20260315-1ubuntu1~20~ppa1) over (10.5.0-1ubuntu1~20.04) ...
+Selecting previously unselected package libasan8:arm64.
+Preparing to unpack .../09-libasan8_16-20260315-1ubuntu1~20~ppa1_arm64.deb ...
+Unpacking libasan8:arm64 (16-20260315-1ubuntu1~20~ppa1) ...
+Preparing to unpack .../10-liblsan0_16-20260315-1ubuntu1~20~ppa1_arm64.deb ...
+Unpacking liblsan0:arm64 (16-20260315-1ubuntu1~20~ppa1) over (10.5.0-1ubuntu1~20.04) ...
+Selecting previously unselected package libtsan2:arm64.
+Preparing to unpack .../11-libtsan2_16-20260315-1ubuntu1~20~ppa1_arm64.deb ...
+Unpacking libtsan2:arm64 (16-20260315-1ubuntu1~20~ppa1) ...
+Preparing to unpack .../12-libubsan1_16-20260315-1ubuntu1~20~ppa1_arm64.deb ...
+Unpacking libubsan1:arm64 (16-20260315-1ubuntu1~20~ppa1) over (10.5.0-1ubuntu1~20.04) ...
+Selecting previously unselected package libhwasan0:arm64.
+Preparing to unpack .../13-libhwasan0_16-20260315-1ubuntu1~20~ppa1_arm64.deb ...
+Unpacking libhwasan0:arm64 (16-20260315-1ubuntu1~20~ppa1) ...
+Selecting previously unselected package libgcc-12-dev:arm64.
+Preparing to unpack .../14-libgcc-12-dev_12.5.0-8ubuntu2~20~ppa3_arm64.deb ...
+Unpacking libgcc-12-dev:arm64 (12.5.0-8ubuntu2~20~ppa3) ...
+Selecting previously unselected package gcc-12.
+Preparing to unpack .../15-gcc-12_12.5.0-8ubuntu2~20~ppa3_arm64.deb ...
+Unpacking gcc-12 (12.5.0-8ubuntu2~20~ppa3) ...
+Selecting previously unselected package libstdc++-12-dev:arm64.
+Preparing to unpack .../16-libstdc++-12-dev_12.5.0-8ubuntu2~20~ppa3_arm64.deb ...
+Unpacking libstdc++-12-dev:arm64 (12.5.0-8ubuntu2~20~ppa3) ...
+Selecting previously unselected package g++-12.
+Preparing to unpack .../17-g++-12_12.5.0-8ubuntu2~20~ppa3_arm64.deb ...
+Unpacking g++-12 (12.5.0-8ubuntu2~20~ppa3) ...
+Selecting previously unselected package libgcc-13-dev:arm64.
+Preparing to unpack .../18-libgcc-13-dev_13.1.0-8ubuntu1~20.04.2_arm64.deb ...
+Unpacking libgcc-13-dev:arm64 (13.1.0-8ubuntu1~20.04.2) ...
+Selecting previously unselected package gcc-13.
+Preparing to unpack .../19-gcc-13_13.1.0-8ubuntu1~20.04.2_arm64.deb ...
+Unpacking gcc-13 (13.1.0-8ubuntu1~20.04.2) ...
+Selecting previously unselected package libstdc++-13-dev:arm64.
+Preparing to unpack .../20-libstdc++-13-dev_13.1.0-8ubuntu1~20.04.2_arm64.deb ...
+Unpacking libstdc++-13-dev:arm64 (13.1.0-8ubuntu1~20.04.2) ...
+Selecting previously unselected package g++-13.
+Preparing to unpack .../21-g++-13_13.1.0-8ubuntu1~20.04.2_arm64.deb ...
+Unpacking g++-13 (13.1.0-8ubuntu1~20.04.2) ...
+Setting up libgomp1:arm64 (16-20260315-1ubuntu1~20~ppa1) ...
+Setting up gcc-12-base:arm64 (12.5.0-8ubuntu2~20~ppa3) ...
+Setting up gcc-13-base:arm64 (13.1.0-8ubuntu1~20.04.2) ...
+Setting up libatomic1:arm64 (16-20260315-1ubuntu1~20~ppa1) ...
+Setting up libubsan1:arm64 (16-20260315-1ubuntu1~20~ppa1) ...
+Setting up libhwasan0:arm64 (16-20260315-1ubuntu1~20~ppa1) ...
+Setting up libasan8:arm64 (16-20260315-1ubuntu1~20~ppa1) ...
+Setting up cmake (4.5.2-0kitware1ubuntu20.04.1) ...
+Setting up libtsan2:arm64 (16-20260315-1ubuntu1~20~ppa1) ...
+Setting up libcc1-0:arm64 (16-20260315-1ubuntu1~20~ppa1) ...
+Setting up liblsan0:arm64 (16-20260315-1ubuntu1~20~ppa1) ...
+Setting up libitm1:arm64 (16-20260315-1ubuntu1~20~ppa1) ...
+Setting up cpp-12 (12.5.0-8ubuntu2~20~ppa3) ...
+Setting up cpp-13 (13.1.0-8ubuntu1~20.04.2) ...
+Setting up libgcc-12-dev:arm64 (12.5.0-8ubuntu2~20~ppa3) ...
+Setting up libgcc-13-dev:arm64 (13.1.0-8ubuntu1~20.04.2) ...
+Setting up libstdc++-13-dev:arm64 (13.1.0-8ubuntu1~20.04.2) ...
+Setting up libstdc++-12-dev:arm64 (12.5.0-8ubuntu2~20~ppa3) ...
+Setting up gcc-12 (12.5.0-8ubuntu2~20~ppa3) ...
+Setting up gcc-13 (13.1.0-8ubuntu1~20.04.2) ...
+Setting up g++-12 (12.5.0-8ubuntu2~20~ppa3) ...
+Setting up g++-13 (13.1.0-8ubuntu1~20.04.2) ...
+Processing triggers for libc-bin (2.31-0ubuntu9.16) ...
+-- The C compiler identification is GNU 13.1.0
+-- The CXX compiler identification is GNU 13.1.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/gcc-13 - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/g++-13 - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- The CUDA compiler identification is NVIDIA 12.8.93 with host compiler GNU 12.5.0
+-- Detecting CUDA compiler ABI info
+-- Detecting CUDA compiler ABI info - done
+-- Check for working CUDA compiler: /usr/local/cuda-12.8/bin/nvcc - skipped
+-- Detecting CUDA compile features
+-- Detecting CUDA compile features - done
+-- Found CUDAToolkit: /usr/local/cuda-12.8/targets/sbsa-linux/include (found version "12.8.93")
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Failed
+-- Looking for pthread_create in pthreads
+-- Looking for pthread_create in pthreads - not found
+-- Looking for pthread_create in pthread
+-- Looking for pthread_create in pthread - found
+-- Found Threads: TRUE
+-- Configuring done (2.1s)
+-- Generating done (0.1s)
+-- Build files have been written to: /work/build/orin
+[0/2] Re-checking globbed directories...
+[1/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/dma_batch_host.cpp.o
+[2/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/capacity_host.cpp.o
+[3/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/layout.cpp.o
+[4/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/admission.cpp.o
+[5/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/load_plan.cpp.o
+[6/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/gguf.cpp.o
+[7/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/checkpoint.cpp.o
+[8/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/direct_io.cpp.o
+[9/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/iommu.cpp.o
+[10/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/log.cpp.o
+[11/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/fs.cpp.o
+[12/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/cpu.cpp.o
+[13/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/nvml.cpp.o
+[14/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/mapped.cpp.o
+[15/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/mem.cpp.o
+[16/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/net.cpp.o
+[17/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/term.cpp.o
+[18/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/parse.cpp.o
+[19/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/tls.cpp.o
+[20/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/os/proc.cpp.o
+[21/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/pack_v3.cpp.o
+[22/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/url.cpp.o
+[23/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/perf.cpp.o
+[24/503] Building CXX object CMakeFiles/seppia_edit_host.dir/src/edit/parse.cpp.o
+[25/503] Building CXX object CMakeFiles/seppia_weights.dir/src/weights/repack_moe.cpp.o
+[26/503] Building CXX object CMakeFiles/seppia_gpu_host.dir/src/gpu/fit.cpp.o
+[27/503] Building CXX object CMakeFiles/seppia_weights.dir/src/weights/policy.cpp.o
+[28/503] Building CXX object CMakeFiles/seppia_gpu_host.dir/src/gpu/profile.cpp.o
+[29/503] Building CXX object CMakeFiles/seppia_gpu_host.dir/src/gpu/placement.cpp.o
+[30/503] Building CXX object CMakeFiles/seppia_core_host.dir/src/core/safetensors.cpp.o
+[31/503] Building CXX object CMakeFiles/seppia_tier_host.dir/src/tier/chunked_slab.cpp.o
+[32/503] Building CXX object CMakeFiles/seppia_tier_host.dir/src/tier/slab.cpp.o
+[33/503] Building CXX object CMakeFiles/seppia_tier_host.dir/src/tier/disk.cpp.o
+[34/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/chat_frame.cpp.o
+[35/503] Building CXX object CMakeFiles/seppia_gpu_host.dir/src/gpu/memory_plan.cpp.o
+[36/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/chat_stream.cpp.o
+[37/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/chat_tool.cpp.o
+[38/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/pretokenize.cpp.o
+[39/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/jinja.cpp.o
+[40/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/chat.cpp.o
+[41/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/unicode.cpp.o
+[42/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/pyjson.cpp.o
+[43/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/grammar.cpp.o
+[44/503] Building CXX object CMakeFiles/seppia_lora_host.dir/src/lora/keys.cpp.o
+[45/503] Building CXX object CMakeFiles/seppia_lora_host.dir/src/lora/stack.cpp.o
+[46/503] Building CXX object CMakeFiles/seppia_lora_host.dir/src/lora/stack_parse.cpp.o
+[47/503] Building CXX object CMakeFiles/seppia_text.dir/src/text/tokenizer.cpp.o
+[48/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/elastic_vmm_host.cpp.o
+[49/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/exl3_host.cpp.o
+[50/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/dflash2/config.cpp.o
+[51/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/kv_resident_host.cpp.o
+[52/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/expert_tier_plan.cpp.o
+[53/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/logprob_math.cpp.o
+[54/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/host_table.cpp.o
+[55/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spec/auto_budget.cpp.o
+[56/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/nvfp4_reorder.cpp.o
+[57/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/qcache.cpp.o
+[58/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spec/policy.cpp.o
+[59/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spill/avx2.cpp.o
+[60/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spill/avx512.cpp.o
+[61/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spill/avx2_vnni.cpp.o
+[62/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spec/suffix.cpp.o
+[63/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spill/quant_avx512.cpp.o
+[64/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spill/quant_avx2.cpp.o
+[65/503] Building CXX object CMakeFiles/seppia_model_inkling2_host.dir/src/models/inkling2/load_host.cpp.o
+[66/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/vision/probe.cpp.o
+[67/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spill/host.cpp.o
+[68/503] Building CXX object CMakeFiles/seppia_model_inkling2_host.dir/src/models/inkling2/names.cpp.o
+[69/503] Building CXX object CMakeFiles/seppia_model_inkling2_host.dir/src/models/inkling2/prompt.cpp.o
+[70/503] Building CXX object CMakeFiles/seppia_model_qwen35_host.dir/src/models/qwen35/adapters.cpp.o
+[71/503] Building CXX object CMakeFiles/seppia_models_common_host.dir/src/models/common/spill/quant_scalar.cpp.o
+[72/503] Building CXX object CMakeFiles/seppia_model_qwen35_host.dir/src/models/qwen35/prompt.cpp.o
+[73/503] Building CXX object CMakeFiles/seppia_model_inkling2_host.dir/src/models/inkling2/probe.cpp.o
+[74/503] Building CXX object CMakeFiles/seppia_model_qwen4_host.dir/src/models/qwen4/adapters.cpp.o
+[75/503] Building CXX object CMakeFiles/seppia_model_qwen4_host.dir/src/models/qwen4/ple.cpp.o
+[76/503] Building CXX object CMakeFiles/seppia_model_qwen4_host.dir/src/models/qwen4/prompt.cpp.o
+[77/503] Building CXX object CMakeFiles/seppia_model_qwen35_host.dir/src/models/qwen35/probe.cpp.o
+[78/503] Building CXX object CMakeFiles/seppia_model_deepseek_host.dir/src/models/deepseek/engram_host.cpp.o
+[79/503] Building CXX object CMakeFiles/seppia_model_deepseek_host.dir/src/models/deepseek/prompt.cpp.o
+[80/503] Building CXX object CMakeFiles/seppia_model_qwen4_host.dir/src/models/qwen4/probe.cpp.o
+[81/503] Building CXX object CMakeFiles/seppia_model_deepseek_host.dir/src/models/deepseek/names.cpp.o
+[82/503] Building CXX object CMakeFiles/seppia_model_nemochonk_host.dir/src/models/nemochonk/names.cpp.o
+[83/503] Building CXX object CMakeFiles/seppia_model_nemochonk_host.dir/src/models/nemochonk/load_host.cpp.o
+[84/503] Building CXX object CMakeFiles/seppia_model_nemochonk_host.dir/src/models/nemochonk/prompt.cpp.o
+[85/503] Building CXX object CMakeFiles/seppia_model_deepseek_host.dir/src/models/deepseek/probe.cpp.o
+[86/503] Building CXX object CMakeFiles/seppia_model_muse_glimmer_host.dir/src/models/muse_glimmer/names.cpp.o
+[87/503] Building CXX object CMakeFiles/seppia_model_muse_glimmer_host.dir/src/models/muse_glimmer/vision_layout.cpp.o
+[88/503] Building CXX object CMakeFiles/seppia_model_muse_glimmer_host.dir/src/models/muse_glimmer/prompt.cpp.o
+[89/503] Building CXX object CMakeFiles/seppia_model_nemochonk_host.dir/src/models/nemochonk/probe.cpp.o
+[90/503] Building CXX object CMakeFiles/seppia_image.dir/src/image/resize.cpp.o
+[91/503] Building CXX object CMakeFiles/seppia_image.dir/src/image/image.cpp.o
+[92/503] Building CXX object CMakeFiles/seppia_model_muse_glimmer_host.dir/src/models/muse_glimmer/probe.cpp.o
+[93/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/fake.cpp.o
+[94/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/grammar_async.cpp.o
+[95/503] Building CXX object CMakeFiles/seppia_models_registry_host.dir/src/models/common/registry.cpp.o
+[96/503] Building CXX object CMakeFiles/seppia_image.dir/src/image/stb_image_impl.cpp.o
+[97/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/kv_hash.cpp.o
+[98/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/kv_pool_vmm.cpp.o
+[99/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/kv_pool_tier.cpp.o
+[100/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/kv_pool.cpp.o
+[101/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/memory_map.cpp.o
+[102/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/loop_tier.cpp.o
+[103/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/loop.cpp.o
+[104/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/loop_decode.cpp.o
+[105/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/plan.cpp.o
+[106/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/sources.cpp.o
+[107/503] Building CXX object CMakeFiles/seppia_nn.dir/src/nn/moe.cpp.o
+[108/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/scheduler.cpp.o
+[109/503] Building CXX object CMakeFiles/seppia_core_cuda.dir/src/core/capacity.cpp.o
+[110/503] Building CXX object CMakeFiles/seppia_engine_host.dir/src/engine/options.cpp.o
+[111/503] Building CXX object CMakeFiles/seppia_core_cuda.dir/src/core/dma_batch.cpp.o
+[112/503] Building CXX object CMakeFiles/seppia_core_cuda.dir/src/core/graph.cpp.o
+[113/503] Building CXX object CMakeFiles/seppia_core_cuda.dir/src/core/heap.cpp.o
+[114/503] Building CUDA object CMakeFiles/seppia_kernels_common.dir/src/kernels/common/l2.cu.o
+[115/503] Building CXX object CMakeFiles/seppia_core_cuda.dir/src/core/memory.cpp.o
+[116/503] Building CXX object CMakeFiles/seppia_core_cuda.dir/src/core/vmm.cpp.o
+[117/503] Building CXX object CMakeFiles/seppia_core_cuda.dir/src/core/uploader.cpp.o
+[118/503] Building CXX object CMakeFiles/seppia_kernels_blas.dir/src/kernels/blas/blas.cpp.o
+[119/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/embed.cu.o
+[120/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/dequant.cu.o
+[121/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/exl3_dense.cu.o
+[122/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/gemv.cu.o
+[123/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/gemv_gated_mix.cu.o
+[124/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/gates.cu.o
+[125/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/gemv_q8_quant.cu.o
+[126/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/gemv_silu.cu.o
+[127/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/fp8_a16.cu.o
+[128/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/gemv_topk.cu.o
+[129/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/grouped_proj.cu.o
+[130/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/gemv_native.cu.o
+[131/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/gemv_swiglu.cu.o
+[132/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/mix.cu.o
+[133/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/mx_decode.cu.o
+[134/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/q8_tc_gemm.cu.o
+[135/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/rows.cu.o
+[136/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/router.cu.o
+[137/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/s8tc.cu.o
+[138/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/s8tc_repack.cu.o
+[139/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/s8tc_fused.cu.o
+[140/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/gemv_dp4a.cu.o
+[141/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/s8tc_topk_stage1.cu.o
+[142/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/small_gemm.cu.o
+[143/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/s8tc_topk_wide.cu.o
+[144/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/w8a8_gemm.cu.o
+[145/503] Building CUDA object CMakeFiles/seppia_kernels_control.dir/src/kernels/control/ops.cu.o
+[146/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/cache.cu.o
+[147/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/down_kquant.cu.o
+[148/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/s8tc_tiled.cu.o
+[149/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/exl3_decode.cu.o
+[150/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/exl3_prefill.cu.o
+[151/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/down.cu.o
+[152/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/lora.cu.o
+[153/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/iq_dp4a.cu.o
+[154/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/repack.cu.o
+[155/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/route.cu.o
+[156/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/mxfp4_decode.cu.o
+[157/503] Building CUDA object CMakeFiles/seppia_kernels_dense.dir/src/kernels/dense/mix_fused_l2.cu.o
+[158/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/spill_ring.cu.o
+[159/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/s8tc_down.cu.o
+[160/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/nvfp4_bf16tc.cu.o
+[161/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/up_kquant.cu.o
+[162/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/s8tc_up.cu.o
+[163/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/wgemm_int8.cu.o
+[164/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/wgemm_fp8.cu.o
+[165/503] Building CUDA object CMakeFiles/seppia_kernels_head.dir/src/kernels/head/bitmask.cu.o
+[166/503] Building CUDA object CMakeFiles/seppia_kernels_head.dir/src/kernels/head/penalties.cu.o
+[167/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/up.cu.o
+[168/503] Building CUDA object CMakeFiles/seppia_kernels_head.dir/src/kernels/head/radix.cu.o
+[169/503] Building CUDA object CMakeFiles/seppia_kernels_head.dir/src/kernels/head/select.cu.o
+[170/503] Building CUDA object CMakeFiles/seppia_kernels_head.dir/src/kernels/head/slots.cu.o
+[171/503] Building CUDA object CMakeFiles/seppia_kernels_head.dir/src/kernels/head/topk_lm_head.cu.o
+[172/503] Building CUDA object CMakeFiles/seppia_kernels_head.dir/src/kernels/head/pruned_unembed.cu.o
+[173/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/decode_m1.cu.o
+[174/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/wgemm_q8.cu.o
+[175/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/decode_paged.cu.o
+[176/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/decode_seal.cu.o
+[177/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/decode_seal_low.cu.o
+[178/503] Building CXX object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/dispatch.cpp.o
+[179/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/gqa_decode.cu.o
+[180/503] Building CUDA object CMakeFiles/seppia_kernels_moe.dir/src/kernels/moe/wgemm.cu.o
+[181/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/gqa_decode_paged.cu.o
+[182/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/gqa_pack.cu.o
+[183/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/gqa_decode_tc.cu.o
+[184/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/gqa_pack_paged.cu.o
+[185/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/gqa_prefill.cu.o
+[186/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/gqa_prefill_seal.cu.o
+[187/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/kv_resident.cu.o
+[188/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/converter_ext/cohere.cc.o
+[189/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/converter_ext/deepseek.cc.o
+[190/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/decode_tc.cu.o
+[191/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/mla_decode.cu.o
+[192/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/mla_pack.cu.o
+[193/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/mla_prefill.cu.o
+[194/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/gqa_prefill_sparse.cu.o
+[195/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/pack_paged.cu.o
+[196/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/decode_lb.cu.o
+[197/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/qsa_append.cu.o
+[198/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/prefill.cu.o
+[199/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/prefill_seal.cu.o
+[200/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/qsa_score.cu.o
+[201/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/prefill_lb.cu.o
+[202/503] Building CUDA object CMakeFiles/seppia_kernels_norm.dir/src/kernels/norm/mhc.cu.o
+[203/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/sparse_indexer.cu.o
+[204/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/seal_pack.cu.o
+[205/503] Building CUDA object CMakeFiles/seppia_kernels_rope.dir/src/kernels/rope/rope.cu.o
+[206/503] Building CUDA object CMakeFiles/seppia_kernels_attn.dir/src/kernels/attn/qsa_select.cu.o
+[207/503] Building CUDA object CMakeFiles/seppia_kernels_norm.dir/src/kernels/norm/norm.cu.o
+[208/503] Building CUDA object CMakeFiles/seppia_kernels_gdn.dir/src/kernels/gdn/conv1d.cu.o
+[209/503] Building CUDA object CMakeFiles/seppia_kernels_gdn.dir/src/kernels/gdn/norm_gated.cu.o
+[210/503] Building CUDA object CMakeFiles/seppia_kernels_gdn.dir/src/kernels/gdn/slots_commit.cu.o
+[211/503] Building CUDA object CMakeFiles/seppia_kernels_gdn.dir/src/kernels/gdn/prefill.cu.o
+[212/503] Building CXX object CMakeFiles/seppia_nn.dir/src/nn/attn.cpp.o
+[213/503] Building CUDA object CMakeFiles/seppia_lora.dir/src/lora/fold.cu.o
+[214/503] Building CXX object CMakeFiles/seppia_nn.dir/src/nn/embedding.cpp.o
+[215/503] Building CXX object CMakeFiles/seppia_nn.dir/src/nn/head.cpp.o
+[216/503] Building CUDA object CMakeFiles/seppia_kernels_gdn.dir/src/kernels/gdn/slots.cu.o
+[217/503] Building CXX object CMakeFiles/seppia_nn.dir/src/nn/mla.cpp.o
+[218/503] Building CXX object CMakeFiles/seppia_nn.dir/src/nn/norm.cpp.o
+[219/503] Building CXX object CMakeFiles/seppia_nn.dir/src/nn/linear.cpp.o
+[220/503] Building CXX object CMakeFiles/seppia_nn.dir/src/nn/mlp.cpp.o
+[221/503] Building CUDA object CMakeFiles/seppia_gpu_cuda.dir/src/gpu/cluster_probe.cu.o
+[222/503] Building CXX object CMakeFiles/seppia_edit.dir/src/edit/upload.cpp.o
+[223/503] Building CXX object CMakeFiles/seppia_gpu_cuda.dir/src/gpu/device.cpp.o
+[224/503] Building CXX object CMakeFiles/seppia_gpu_cuda.dir/src/gpu/vram.cpp.o
+[225/503] Building CUDA object CMakeFiles/seppia_kernels_gdn.dir/src/kernels/gdn/recurrent.cu.o
+[226/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/dflash2/forward.cpp.o
+[227/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/dflash2/graph.cpp.o
+[228/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/dflash2/load.cpp.o
+[229/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/dflash2/slots.cpp.o
+[230/503] Building CUDA object CMakeFiles/seppia_models_common.dir/src/models/common/dflash2/kernels/attn.cu.o
+[231/503] Building CUDA object CMakeFiles/seppia_models_common.dir/src/models/common/dflash2/kernels/select_walk.cu.o
+[232/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/elastic_vmm.cpp.o
+[233/503] Building CUDA object CMakeFiles/seppia_models_common.dir/src/models/common/dflash2/kernels/gemv.cu.o
+[234/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/kv_resident.cpp.o
+[235/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/exl3_load.cpp.o
+[236/503] Building CUDA object CMakeFiles/seppia_models_common.dir/src/models/common/dflash2/kernels/select_tree.cu.o
+[237/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/host_table_uva.cpp.o
+[238/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/expert_tier.cpp.o
+[239/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/logprob_capture.cpp.o
+[240/503] Building CUDA object CMakeFiles/seppia_models_common.dir/src/models/common/dflash2/kernels/q4_topk.cu.o
+[241/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/stage.cpp.o
+[242/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/sampler.cpp.o
+[243/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/spec/make.cpp.o
+[244/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/spec/suffix_drafter.cpp.o
+[245/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/spec/mtp_pool.cpp.o
+[246/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/vision/host.cpp.o
+[247/503] Building CUDA object CMakeFiles/seppia_models_common.dir/src/models/common/hybrid/kernels/ops.cu.o
+[248/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/vision/vit_merger.cpp.o
+[249/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/spill/forward.cpp.o
+[250/503] Building CXX object CMakeFiles/seppia_models_common.dir/src/models/common/vram_reclaim.cpp.o
+[251/503] Building CXX object CMakeFiles/seppia_tier_cuda.dir/src/tier/host_ram.cpp.o
+[252/503] Building CXX object CMakeFiles/seppia_tier_cuda.dir/src/tier/make.cpp.o
+[253/503] Building CUDA object CMakeFiles/seppia_models_common.dir/src/models/common/vision/kernels/vit_merger.cu.o
+[254/503] Building CXX object CMakeFiles/seppia_model_qwen35.dir/src/models/qwen35/forward.cpp.o
+[255/503] Building CXX object CMakeFiles/seppia_model_qwen35.dir/src/models/qwen35/batch.cpp.o
+[256/503] Building CXX object CMakeFiles/seppia_model_qwen35.dir/src/models/qwen35/mtp/forward.cpp.o
+[257/503] Building CXX object CMakeFiles/seppia_model_qwen35.dir/src/models/qwen35/mtp/slots.cpp.o
+[258/503] Building CXX object CMakeFiles/seppia_model_qwen35.dir/src/models/qwen35/load.cpp.o
+[259/503] Building CXX object CMakeFiles/seppia_model_qwen35.dir/src/models/qwen35/mtp/load.cpp.o
+[260/503] Building CXX object CMakeFiles/seppia_model_qwen4.dir/src/models/qwen4/batch.cpp.o
+[261/503] Building CXX object CMakeFiles/seppia_model_qwen35.dir/src/models/qwen35/qwen35.cpp.o
+[262/503] Building CXX object CMakeFiles/seppia_model_qwen35.dir/src/models/qwen35/state.cpp.o
+[263/503] Building CXX object CMakeFiles/seppia_model_qwen4.dir/src/models/qwen4/state.cpp.o
+[264/503] Building CUDA object CMakeFiles/seppia_model_qwen4.dir/src/models/qwen4/kernels/slots.cu.o
+[265/503] Building CXX object CMakeFiles/seppia_model_qwen4.dir/src/models/qwen4/forward.cpp.o
+[266/503] Building CUDA object CMakeFiles/seppia_model_qwen4.dir/src/models/qwen4/kernels/ops.cu.o
+[267/503] Building CXX object CMakeFiles/seppia_model_qwen4.dir/src/models/qwen4/mtp/forward.cpp.o
+[268/503] Building CXX object CMakeFiles/seppia_model_qwen4.dir/src/models/qwen4/mtp/load.cpp.o
+[269/503] Building CXX object CMakeFiles/seppia_model_qwen4.dir/src/models/qwen4/mtp/slots.cpp.o
+[270/503] Building CXX object CMakeFiles/seppia_model_qwen4.dir/src/models/qwen4/load.cpp.o
+[271/503] Building CXX object CMakeFiles/seppia_model_qwen4.dir/src/models/qwen4/qwen4.cpp.o
+[272/503] Building CXX object CMakeFiles/seppia_model_qwen4.dir/src/models/qwen4/spec.cpp.o
+[273/503] Building CXX object CMakeFiles/seppia_model_deepseek.dir/src/models/deepseek/dspark/load.cpp.o
+[274/503] Building CXX object CMakeFiles/seppia_model_deepseek.dir/src/models/deepseek/dspark/forward.cpp.o
+[275/503] Building CXX object CMakeFiles/seppia_model_deepseek.dir/src/models/deepseek/engram.cpp.o
+[276/503] Building CXX object CMakeFiles/seppia_model_deepseek.dir/src/models/deepseek/deepseek.cpp.o
+[277/503] Building CXX object CMakeFiles/seppia_model_deepseek.dir/src/models/deepseek/forward.cpp.o
+[278/503] Building CXX object CMakeFiles/seppia_model_deepseek.dir/src/models/deepseek/state.cpp.o
+[279/503] Building CXX object CMakeFiles/seppia_model_deepseek.dir/src/models/deepseek/vision.cpp.o
+[280/503] Building CXX object CMakeFiles/seppia_model_deepseek.dir/src/models/deepseek/load.cpp.o
+[281/503] Building CUDA object CMakeFiles/seppia_model_deepseek.dir/src/models/deepseek/kernels/engram.cu.o
+[282/503] Building CUDA object CMakeFiles/seppia_model_qwen4.dir/src/models/qwen4/kernels/hc_cluster.cu.o
+[283/503] Building CUDA object CMakeFiles/seppia_model_deepseek.dir/src/models/deepseek/kernels/dspark.cu.o
+[284/503] Building CUDA object CMakeFiles/seppia_model_deepseek.dir/src/models/deepseek/kernels/vision.cu.o
+[285/503] Building CXX object CMakeFiles/seppia_model_nemochonk.dir/src/models/nemochonk/batch.cpp.o
+[286/503] Building CXX object CMakeFiles/seppia_model_nemochonk.dir/src/models/nemochonk/decode.cpp.o
+[287/503] Building CXX object CMakeFiles/seppia_model_nemochonk.dir/src/models/nemochonk/mtp/forward.cpp.o
+[288/503] Building CXX object CMakeFiles/seppia_model_nemochonk.dir/src/models/nemochonk/mtp/slots.cpp.o
+[289/503] Building CXX object CMakeFiles/seppia_model_nemochonk.dir/src/models/nemochonk/load.cpp.o
+[290/503] Building CXX object CMakeFiles/seppia_model_nemochonk.dir/src/models/nemochonk/nemochonk.cpp.o
+[291/503] Building CXX object CMakeFiles/seppia_model_nemochonk.dir/src/models/nemochonk/mtp/load.cpp.o
+[292/503] Building CXX object CMakeFiles/seppia_model_nemochonk.dir/src/models/nemochonk/prefill.cpp.o
+[293/503] Building CXX object CMakeFiles/seppia_model_nemochonk.dir/src/models/nemochonk/spec.cpp.o
+[294/503] Building CXX object CMakeFiles/seppia_model_nemochonk.dir/src/models/nemochonk/vision.cpp.o
+[295/503] Building CXX object CMakeFiles/seppia_model_nemochonk.dir/src/models/nemochonk/state.cpp.o
+[296/503] Building CUDA object CMakeFiles/seppia_model_nemochonk.dir/src/models/nemochonk/kernels/gdp.cu.o
+[297/503] Building CUDA object CMakeFiles/seppia_model_nemochonk.dir/src/models/nemochonk/kernels/gdp_wy.cu.o
+[298/503] Building CUDA object CMakeFiles/seppia_model_nemochonk.dir/src/models/nemochonk/kernels/vision.cu.o
+[299/503] Building CXX object CMakeFiles/seppia_model_muse_glimmer.dir/src/models/muse_glimmer/batch.cpp.o
+[300/503] Building CUDA object CMakeFiles/seppia_model_nemochonk.dir/src/models/nemochonk/kernels/wide_residual.cu.o
+[301/503] Building CXX object CMakeFiles/seppia_model_muse_glimmer.dir/src/models/muse_glimmer/forward.cpp.o
+[302/503] Building CXX object CMakeFiles/seppia_model_muse_glimmer.dir/src/models/muse_glimmer/muse_glimmer.cpp.o
+[303/503] Building CUDA object CMakeFiles/seppia_model_muse_glimmer.dir/src/models/muse_glimmer/kernels/ops.cu.o
+[304/503] Building CXX object CMakeFiles/seppia_model_muse_glimmer.dir/src/models/muse_glimmer/load.cpp.o
+[305/503] Building C object third_party/CMakeFiles/seppia_utf8proc.dir/utf8proc/utf8proc.c.o
+[306/503] Linking C static library third_party/libseppia_utf8proc.a
+[307/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dec/alpha_dec.c.o
+[308/503] Building CXX object CMakeFiles/seppia_model_muse_glimmer.dir/src/models/muse_glimmer/spec.cpp.o
+[309/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dec/buffer_dec.c.o
+[310/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dec/idec_dec.c.o
+[311/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dec/frame_dec.c.o
+[312/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dec/quant_dec.c.o
+[313/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dec/io_dec.c.o
+[314/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dec/tree_dec.c.o
+[315/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dec/vp8_dec.c.o
+[316/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dec/webp_dec.c.o
+[317/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dec/vp8l_dec.c.o
+[318/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/demux/anim_decode.c.o
+[319/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/demux/demux.c.o
+[320/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/alpha_processing_sse2.c.o
+[321/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/alpha_processing_sse41.c.o
+[322/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/cpu.c.o
+[323/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/alpha_processing.c.o
+[324/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/dec_clip_tables.c.o
+[325/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/dec_sse2.c.o
+[326/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/dec_sse41.c.o
+[327/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/filters.c.o
+[328/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/filters_sse2.c.o
+[329/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/lossless_avx2.c.o
+[330/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/dec.c.o
+[331/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/lossless_sse2.c.o
+[332/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/lossless_sse41.c.o
+[333/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/lossless.c.o
+[334/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/rescaler.c.o
+[335/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/rescaler_sse2.c.o
+[336/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/upsampling_sse2.c.o
+[337/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/upsampling_sse41.c.o
+[338/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/yuv.c.o
+[339/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/yuv_sse2.c.o
+[340/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/yuv_sse41.c.o
+[341/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/utils/bit_reader_utils.c.o
+[342/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/utils/color_cache_utils.c.o
+[343/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/utils/filters_utils.c.o
+[344/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/dsp/upsampling.c.o
+[345/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/utils/huffman_utils.c.o
+[346/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/utils/palette.c.o
+[347/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/utils/random_utils.c.o
+[348/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/utils/quant_levels_dec_utils.c.o
+[349/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/utils/thread_utils.c.o
+[350/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/utils/rescaler_utils.c.o
+[351/503] Building C object third_party/CMakeFiles/seppia_webp.dir/libwebp/src/utils/utils.c.o
+[352/503] Building CXX object CMakeFiles/seppia_model_muse_glimmer.dir/src/models/muse_glimmer/vision.cpp.o
+[353/503] Linking C static library third_party/libseppia_webp.a
+[354/503] Building CXX object CMakeFiles/seppia_model_muse_glimmer.dir/src/models/muse_glimmer/state.cpp.o
+[355/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/config.cc.o
+[356/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/converter_ext/glm.cc.o
+[357/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/converter_ext/kimi_k3.cc.o
+[358/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/converter_ext/minimax.cc.o
+[359/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/converter_ext/gemma.cc.o
+[360/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/converter_ext/qwen.cc.o
+[361/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/converter_ext/minimax_m3.cc.o
+[362/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/compiled_grammar.cc.o
+[363/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/earley_parser.cc.o
+[364/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/grammar_builder.cc.o
+[365/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/fsm_builder.cc.o
+[366/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/grammar.cc.o
+[367/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/fsm.cc.o
+[368/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/grammar_compiler.cc.o
+[369/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/grammar_parser.cc.o
+[370/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/grammar_functor.cc.o
+[371/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/grammar_printer.cc.o
+[372/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/regex_converter.cc.o
+[373/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/grammar_matcher.cc.o
+[374/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/suffix_automata.cc.o
+[375/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/support/logging.cc.o
+[376/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/support/recursion_guard.cc.o
+[377/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/testing.cc.o
+[378/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/lark_converter.cc.o
+[379/503] Building CXX object third_party/spdlog/CMakeFiles/seppia_third_party_spdlog.dir/src/async.cpp.o
+[380/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/tokenizer_info.cc.o
+[381/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/json_schema_converter.cc.o
+[382/503] Building CXX object third_party/CMakeFiles/seppia_xgrammar.dir/xgrammar/cpp/structural_tag.cc.o
+[383/503] Linking CXX static library third_party/libseppia_xgrammar.a
+[384/503] Building CXX object third_party/spdlog/CMakeFiles/seppia_third_party_spdlog.dir/src/cfg.cpp.o
+[385/503] Building CXX object third_party/spdlog/CMakeFiles/seppia_third_party_spdlog.dir/src/bundled_fmtlib_format.cpp.o
+[386/503] Building CXX object third_party/spdlog/CMakeFiles/seppia_third_party_spdlog.dir/src/color_sinks.cpp.o
+[387/503] Building CXX object third_party/spdlog/CMakeFiles/seppia_third_party_spdlog.dir/src/file_sinks.cpp.o
+[388/503] Building CXX object third_party/spdlog/CMakeFiles/seppia_third_party_spdlog.dir/src/stdout_sinks.cpp.o
+[389/503] Building CXX object third_party/llama-jinja/CMakeFiles/seppia_jinja.dir/jinja/lexer.cpp.o
+[390/503] Building CXX object third_party/llama-jinja/CMakeFiles/seppia_jinja.dir/jinja/json.cpp.o
+[391/503] Building CXX object third_party/llama-jinja/CMakeFiles/seppia_jinja.dir/jinja/string.cpp.o
+[392/503] Building CXX object third_party/llama-jinja/CMakeFiles/seppia_jinja.dir/jinja/parser.cpp.o
+[393/503] Building CXX object third_party/spdlog/CMakeFiles/seppia_third_party_spdlog.dir/src/spdlog.cpp.o
+[394/503] Linking CXX static library third_party/spdlog/libseppia_third_party_spdlog.a
+[395/503] Linking CXX static library libseppia_core_host.a
+[396/503] Linking CXX static library libseppia_edit_host.a
+[397/503] Linking CXX static library libseppia_weights.a
+[398/503] Linking CXX static library libseppia_gpu_host.a
+[399/503] Linking CXX static library libseppia_tier_host.a
+[400/503] Linking CXX static library libseppia_lora_host.a
+[401/503] Linking CXX static library libseppia_image.a
+[402/503] Linking CXX static library libseppia_core_cuda.a
+[403/503] Linking CXX static library libseppia_kernels_common.a
+[404/503] Linking CXX static library libseppia_kernels_blas.a
+[405/503] Building CXX object third_party/llama-jinja/CMakeFiles/seppia_jinja.dir/jinja/unicode.cpp.o
+[406/503] Linking CXX static library libseppia_kernels_control.a
+[407/503] Linking CXX static library libseppia_kernels_moe.a
+[408/503] Linking CXX static library libseppia_kernels_head.a
+[409/503] Linking CXX static library libseppia_kernels_dense.a
+[410/503] Linking CXX static library libseppia_kernels_norm.a
+[411/503] Linking CXX static library libseppia_kernels_rope.a
+[412/503] Linking CXX static library libseppia_kernels_gdn.a
+[413/503] Linking CXX static library libseppia_kernels_attn.a
+[414/503] Linking CXX static library libseppia_lora.a
+[415/503] Linking CXX static library libseppia_edit.a
+[416/503] Linking CXX static library libseppia_nn.a
+[417/503] Linking CXX static library libseppia_gpu_cuda.a
+[418/503] Linking CXX static library libseppia_tier_cuda.a
+[419/503] Building CXX object third_party/llama-jinja/CMakeFiles/seppia_jinja.dir/jinja/utf8_support.cpp.o
+[420/503] Building CXX object third_party/llama-jinja/CMakeFiles/seppia_jinja.dir/jinja/runtime.cpp.o
+[421/503] Building CXX object third_party/llama-jinja/CMakeFiles/seppia_jinja.dir/jinja/value.cpp.o
+[422/503] Linking CXX static library third_party/llama-jinja/libseppia_jinja.a
+[423/503] Linking CXX static library libseppia_text.a
+[424/503] Linking CXX static library libseppia_models_common_host.a
+[425/503] Linking CXX static library libseppia_model_qwen35_host.a
+[426/503] Linking CXX static library libseppia_model_qwen4_host.a
+[427/503] Linking CXX static library libseppia_model_deepseek_host.a
+[428/503] Linking CXX static library libseppia_model_inkling2_host.a
+[429/503] Linking CXX static library libseppia_model_nemochonk_host.a
+[430/503] Linking CXX static library libseppia_model_muse_glimmer_host.a
+[431/503] Linking CXX static library libseppia_models_registry_host.a
+[432/503] Linking CXX static library libseppia_engine_host.a
+[433/503] Linking CXX static library libseppia_models_common.a
+[434/503] Linking CXX static library libseppia_model_qwen35.a
+[435/503] Generating serve/web_i18n.h from web/i18n/*.json
+[436/503] Linking CXX static library libseppia_model_deepseek.a
+[437/503] Generating serve/admin_ui.h from web/admin.html
+[438/503] Linking CXX static library libseppia_model_qwen4.a
+[439/503] Linking CXX static library libseppia_model_nemochonk.a
+[440/503] Linking CXX static library libseppia_model_muse_glimmer.a
+[441/503] Generating shortlist.inc from shortlist.bin
+[442/503] Generating serve/web_ui.h from web/index.html
+[443/503] Building CXX object CMakeFiles/seppia_model_inkling2.dir/src/models/inkling2/dspark/forward.cpp.o
+[444/503] Building CXX object CMakeFiles/seppia_model_inkling2.dir/src/models/inkling2/dspark/load.cpp.o
+[445/503] Building CXX object CMakeFiles/seppia_model_inkling2.dir/src/models/inkling2/batch.cpp.o
+[446/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/admin.cpp.o
+[447/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/reactor.cpp.o
+[448/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/anthropic.cpp.o
+[449/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/completions.cpp.o
+[450/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/i18n.cpp.o
+[451/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/chat.cpp.o
+[452/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/media.cpp.o
+[453/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/http.cpp.o
+[454/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/metrics.cpp.o
+[455/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/protocol.cpp.o
+[456/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/openai.cpp.o
+[457/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/openapi.cpp.o
+[458/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/responses.cpp.o
+[459/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/telemetry.cpp.o
+[460/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/trace.cpp.o
+[461/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/router.cpp.o
+[462/503] Building CXX object CMakeFiles/seppia_serve.dir/src/serve/history.cpp.o
+[463/503] Linking CXX static library libseppia_serve.a
+[464/503] Building CXX object CMakeFiles/seppia_model_inkling2.dir/src/models/inkling2/inkling2.cpp.o
+[465/503] Building CXX object CMakeFiles/seppia_model_inkling2.dir/src/models/inkling2/forward.cpp.o
+[466/503] Building CXX object CMakeFiles/seppia_model_inkling2.dir/src/models/inkling2/load.cpp.o
+[467/503] Building CXX object CMakeFiles/seppia_model_inkling2.dir/src/models/inkling2/spec.cpp.o
+[468/503] Building CXX object CMakeFiles/seppia_model_inkling2.dir/src/models/inkling2/vision.cpp.o
+[469/503] Building CXX object CMakeFiles/seppia_model_inkling2.dir/src/models/inkling2/state.cpp.o
+[470/503] Building CUDA object CMakeFiles/seppia_model_inkling2.dir/src/models/inkling2/kernels/draft/attention.cu.o
+[471/503] Building CUDA object CMakeFiles/seppia_model_inkling2.dir/src/models/inkling2/kernels/draft/fold.cu.o
+[472/503] Building CUDA object CMakeFiles/seppia_model_inkling2.dir/src/models/inkling2/kernels/draft/block.cu.o
+[473/503] Building CUDA object CMakeFiles/seppia_model_inkling2.dir/src/models/inkling2/kernels/vision/vision.cu.o
+[474/503] Building CUDA object CMakeFiles/seppia_model_inkling2.dir/src/models/inkling2/kernels/draft/markov.cu.o
+[475/503] Linking CXX static library libseppia_model_inkling2.a
+[476/503] Building CXX object CMakeFiles/seppia_engine_cuda.dir/src/engine/validate.cpp.o
+[477/503] Building CXX object CMakeFiles/seppia.dir/src/cli/banner.cpp.o
+[478/503] Building CXX object CMakeFiles/seppia_engine_cuda.dir/src/engine/live.cpp.o
+[479/503] Linking CXX static library libseppia_engine_cuda.a
+[480/503] Building CXX object CMakeFiles/seppia.dir/src/cli/args.cpp.o
+[481/503] Building CXX object CMakeFiles/seppia.dir/src/cli/bench.cpp.o
+[482/503] Building CXX object CMakeFiles/seppia.dir/src/cli/doctor.cpp.o
+[483/503] Building CXX object CMakeFiles/seppia.dir/src/cli/bench_suite.cpp.o
+[484/503] Building CXX object CMakeFiles/seppia.dir/src/cli/doctor_core.cpp.o
+[485/503] Building CXX object CMakeFiles/seppia.dir/src/cli/main.cpp.o
+[486/503] Building CXX object CMakeFiles/seppia.dir/src/cli/hud.cpp.o
+[487/503] Building CXX object CMakeFiles/seppia.dir/src/cli/history.cpp.o
+[488/503] Building CXX object CMakeFiles/seppia.dir/src/cli/opencode.cpp.o
+[489/503] Building CXX object CMakeFiles/seppia.dir/src/cli/plan.cpp.o
+[490/503] Building CXX object CMakeFiles/seppia.dir/src/cli/plan_core.cpp.o
+[491/503] Building CXX object CMakeFiles/seppia.dir/src/cli/models_preset.cpp.o
+[492/503] Building CXX object CMakeFiles/seppia.dir/src/cli/ppl.cpp.o
+[493/503] Building CXX object CMakeFiles/seppia.dir/src/cli/sampling_defaults.cpp.o
+[494/503] Building CXX object CMakeFiles/seppia.dir/src/cli/ppl_eval.cpp.o
+[495/503] Building CXX object CMakeFiles/seppia.dir/src/cli/sfumato_ui.cpp.o
+[496/503] Building CXX object CMakeFiles/seppia.dir/src/cli/suffix_build.cpp.o
+[497/503] Building CXX object CMakeFiles/seppia.dir/src/cli/serve_args.cpp.o
+[498/503] Building CXX object CMakeFiles/seppia.dir/src/cli/serve.cpp.o
+[499/503] Building CXX object CMakeFiles/seppia.dir/src/cli/warm.cpp.o
+[500/503] Building CXX object CMakeFiles/seppia.dir/src/cli/warmup.cpp.o
+[501/503] Building CXX object CMakeFiles/seppia.dir/src/cli/validate_core.cpp.o
+[502/503] Building CXX object CMakeFiles/seppia.dir/src/cli/validate.cpp.o
+[503/503] Linking CXX executable seppia
+FAILED: seppia 
+: && /usr/bin/g++-13 -O3 -DNDEBUG -static-libstdc++ -static-libgcc CMakeFiles/seppia.dir/src/cli/args.cpp.o CMakeFiles/seppia.dir/src/cli/banner.cpp.o CMakeFiles/seppia.dir/src/cli/bench.cpp.o CMakeFiles/seppia.dir/src/cli/bench_suite.cpp.o CMakeFiles/seppia.dir/src/cli/doctor.cpp.o CMakeFiles/seppia.dir/src/cli/doctor_core.cpp.o CMakeFiles/seppia.dir/src/cli/history.cpp.o CMakeFiles/seppia.dir/src/cli/hud.cpp.o CMakeFiles/seppia.dir/src/cli/main.cpp.o CMakeFiles/seppia.dir/src/cli/models_preset.cpp.o CMakeFiles/seppia.dir/src/cli/opencode.cpp.o CMakeFiles/seppia.dir/src/cli/plan.cpp.o CMakeFiles/seppia.dir/src/cli/plan_core.cpp.o CMakeFiles/seppia.dir/src/cli/ppl.cpp.o CMakeFiles/seppia.dir/src/cli/ppl_eval.cpp.o CMakeFiles/seppia.dir/src/cli/sampling_defaults.cpp.o CMakeFiles/seppia.dir/src/cli/serve.cpp.o CMakeFiles/seppia.dir/src/cli/serve_args.cpp.o CMakeFiles/seppia.dir/src/cli/sfumato_ui.cpp.o CMakeFiles/seppia.dir/src/cli/suffix_build.cpp.o CMakeFiles/seppia.dir/src/cli/validate.cpp.o CMakeFiles/seppia.dir/src/cli/validate_core.cpp.o CMakeFiles/seppia.dir/src/cli/warm.cpp.o CMakeFiles/seppia.dir/src/cli/warmup.cpp.o -o seppia -L/usr/local/cuda-12.8/targets/sbsa-linux/lib   -L/usr/lib/gcc/aarch64-linux-gnu/12 -Wl,-rpath,"\$ORIGIN:/usr/local/cuda-12.8/lib64:"  libseppia_serve.a  libseppia_text.a  libseppia_image.a  libseppia_engine_cuda.a  libseppia_engine_host.a  libseppia_tier_cuda.a  libseppia_tier_host.a  libseppia_model_inkling2.a  libseppia_model_qwen4.a  libseppia_model_qwen35.a  libseppia_model_deepseek.a  libseppia_model_nemochonk.a  libseppia_kernels_control.a  libseppia_kernels_gdn.a  libseppia_model_muse_glimmer.a  libseppia_image.a  third_party/libseppia_webp.a  libseppia_models_common.a  libseppia_edit.a  libseppia_gpu_cuda.a  libseppia_models_registry_host.a  libseppia_model_inkling2_host.a  libseppia_model_qwen4_host.a  libseppia_model_qwen35_host.a  libseppia_model_deepseek_host.a  libseppia_model_nemochonk_host.a  libseppia_nn.a  libseppia_kernels_norm.a  libseppia_kernels_rope.a  libseppia_kernels_dense.a  libseppia_kernels_attn.a  libseppia_kernels_moe.a  libseppia_kernels_head.a  libseppia_lora.a  libseppia_kernels_common.a  libseppia_kernels_blas.a  libseppia_core_cuda.a  /usr/local/cuda-12.8/lib64/libcudart.so  /usr/lib/aarch64-linux-gnu/librt.so  /usr/local/cuda-12.8/lib64/libcublasLt.so  libseppia_model_muse_glimmer_host.a  libseppia_models_common_host.a  libseppia_text.a  third_party/llama-jinja/libseppia_jinja.a  third_party/libseppia_utf8proc.a  third_party/libseppia_xgrammar.a  libseppia_gpu_host.a  libseppia_edit_host.a  libseppia_lora_host.a  libseppia_weights.a  libseppia_core_host.a  third_party/spdlog/libseppia_third_party_spdlog.a  -lpthread  -ldl  -lcudadevrt  -lcudart_static  -lrt  -lpthread  -ldl  /usr/lib/gcc/aarch64-linux-gnu/12/libstdc++.a && :
+/usr/bin/ld: CMakeFiles/seppia.dir/src/cli/bench.cpp.o: in function `seppia::cli::(anonymous namespace)::run_concurrent_bench(seppia::Engine&, seppia::text::ChatFormat const&, seppia::cli::BenchFlags const&)':
+bench.cpp:(.text+0x59c0): undefined reference to `std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_replace_cold(char*, unsigned long, char const*, unsigned long, unsigned long)'
+/usr/bin/ld: CMakeFiles/seppia.dir/src/cli/bench_suite.cpp.o: in function `std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::insert(unsigned long, char const*) [clone .constprop.0]':
+bench_suite.cpp:(.text+0x20e8): undefined reference to `std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_replace_cold(char*, unsigned long, char const*, unsigned long, unsigned long)'
+/usr/bin/ld: CMakeFiles/seppia.dir/src/cli/bench_suite.cpp.o: in function `seppia::bench::ensure_suite(std::filesystem::__cxx11::path const&, seppia::bench::SuiteMask const&, std::function<void (std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::filesystem::__cxx11::path const&)> const&)':
+bench_suite.cpp:(.text+0x65ac): undefined reference to `std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_replace_cold(char*, unsigned long, char const*, unsigned long, unsigned long)'
+/usr/bin/ld: bench_suite.cpp:(.text+0x65e8): undefined reference to `std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_replace_cold(char*, unsigned long, char const*, unsigned long, unsigned long)'
+/usr/bin/ld: CMakeFiles/seppia.dir/src/cli/bench_suite.cpp.o: in function `seppia::bench::run_long(seppia::Engine&, seppia::text::ChatFormat const&, seppia::bench::LongItem const&, seppia::bench::RunConfig const&)':
+bench_suite.cpp:(.text+0xce30): undefined reference to `std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_replace_cold(char*, unsigned long, char const*, unsigned long, unsigned long)'
+/usr/bin/ld: CMakeFiles/seppia.dir/src/cli/bench_suite.cpp.o:bench_suite.cpp:(.text+0xcf60): more undefined references to `std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_replace_cold(char*, unsigned long, char const*, unsigned long, unsigned long)' follow
+collect2: error: ld returned 1 exit status
+ninja: build stopped: subcommand failed.
