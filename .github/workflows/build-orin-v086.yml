@@ -1,0 +1,80 @@
+name: Build Seppia v0.8.6 Orin sm_87
+
+on:
+  push:
+    branches:
+      - orin-v086
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-orin-v086-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-orin-sm87:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout seppia v0.8.6 (orin-v086)
+        uses: actions/checkout@v4
+
+      - name: Build seppia (sm_87 SASS, CUDA 12.2, Ubuntu 20.04 ABI)
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/work" \
+            -w /work \
+            nvidia/cuda:12.2.2-devel-ubuntu20.04 \
+            bash -euo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive TZ=UTC
+              rm -f /etc/apt/sources.list.d/cuda*.list
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                ca-certificates curl git gnupg software-properties-common \
+                ninja-build binutils file libsqlite3-0
+              curl -fsSL https://apt.kitware.com/keys/kitware-archive-latest.asc \
+                | gpg --dearmor -o /usr/share/keyrings/kitware-archive-keyring.gpg
+              echo "deb [signed-by=/usr/share/keyrings/kitware-archive-keyring.gpg] https://apt.kitware.com/ubuntu/ focal main" \
+                > /etc/apt/sources.list.d/kitware.list
+              add-apt-repository -y ppa:ubuntu-toolchain-r/test
+              apt-get update
+              echo "== g++-13 availability (focal arm64 PPA) =="
+              apt-cache policy g++-13 g++-12 | grep -E "g\+\+-1[23]|Candidate" || true
+              apt-get install -y --no-install-recommends \
+                g++-13 gcc-13 g++-12 gcc-12 cmake
+              # Host C++: gcc/g++ 13 (std::format etc. per upstream CI requirement).
+              # CUDA host compiler: g++ 12 (nvcc 12.2 officially supports gcc <= 12;
+              # std::format is used only in pure C++ TUs, never in .cu files).
+              cmake -S /work -B /work/build/orin -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_CUDA_ARCHITECTURES=87-real \
+                -DCMAKE_C_COMPILER=gcc-13 \
+                -DCMAKE_CXX_COMPILER=g++-13 \
+                -DCMAKE_CUDA_HOST_COMPILER=g++-12 \
+                -DCMAKE_CUDA_COMPILER=/usr/local/cuda-12.2/bin/nvcc \
+                -DCUDAToolkit_ROOT=/usr/local/cuda-12.2 \
+                -DSEPPIA_ENABLE_CUDA=ON \
+                -DSEPPIA_BUILD_CLI=ON \
+                -DSEPPIA_BUILD_TESTS=OFF \
+                -DSEPPIA_WARNINGS_AS_ERRORS=OFF \
+                -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"
+              cmake --build /work/build/orin --target seppia -j"$(nproc)"
+              strip --strip-unneeded /work/build/orin/seppia
+              bash /work/scripts/check-orin-binary.sh /work/build/orin/seppia
+              cp /work/build/orin/seppia /work/out/seppia
+            '
+
+      - name: Package artifact
+        run: bash scripts/package-orin.sh pack out/seppia dist
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: seppia-v086-orin-sm87
+          path: |
+            dist/seppia-v086-orin-sm87-linux-aarch64.tar.gz
+            dist/SHA256SUMS.txt
+            dist/seppia-v086-orin-sm87-linux-aarch64.tar.gz.sha256
+          retention-days: 30

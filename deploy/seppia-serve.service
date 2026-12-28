@@ -1,0 +1,35 @@
+[Unit]
+Description=Seppia v0.8.6 Orin sm_87 - Muse-Glimmer-1.5-30B GSQ-RCO smoke (DRIVE Orin 24G)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+Environment="HOME=/var/lib/llm/seppia"
+Environment="MALLOC_ARENA_MAX=2"
+Environment="MALLOC_MMAP_THRESHOLD_=131072"
+Environment="LD_LIBRARY_PATH=/var/lib/llm/seppia/lib"
+WorkingDirectory=/var/lib/llm/seppia
+# Smoke profile for Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_XXS on 24G unified memory.
+# Runs on port 8082 so production Qwen4 (:8080) is untouched; requires a maintenance
+# window on memory-constrained DRIVE Orin (24G: production Qwen4 occupies ~23G).
+ExecStart=/var/lib/llm/seppia/bin/seppia serve \
+  /opt/update/glimmer/Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_XXS.gguf \
+  --drafter none \
+  --quant kv=int8 \
+  --ctx 65536 \
+  --no-vision \
+  --host 0.0.0.0 --port 8082 \
+  --model-id muse-glimmer-1.5-30b \
+  --log-level INFO
+Restart=on-failure
+RestartSec=10
+LimitNOFILE=65536
+TimeoutStartSec=900
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
