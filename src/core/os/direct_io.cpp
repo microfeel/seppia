@@ -261,7 +261,14 @@ struct DirectUring {
             const uint32_t idx = tail & sq_mask;
             struct io_uring_sqe& sqe = sqes[idx];
             std::memset(&sqe, 0, sizeof(sqe));
+#ifndef IORING_OP_READ
+            /* IORING_OP_READ (opcode 22) landed in kernel 5.6 uapi headers;
+             * focal (5.4) headers lack the define. Opcode value verified on
+             * DRIVE Orin production (kernel 5.10, --ple-io direct). */
+            sqe.opcode = 22;
+#else
             sqe.opcode = IORING_OP_READ;
+#endif
             sqe.fd = fd;
             sqe.off = static_cast<uint64_t>(batch[i].aligned_offset_bytes);
             sqe.addr = static_cast<uint64_t>(reinterpret_cast<std::uintptr_t>(batch[i].aligned_dst));
