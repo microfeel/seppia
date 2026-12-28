@@ -1,6 +1,7 @@
 Upstream Repo:    https://github.com/sfumato-ai/seppia
 Upstream Version: v0.8.6
 Upstream Commit:  d0a32cde0ff19c968ea8fc5553592671c7640888
-Orin Target:      NVIDIA DRIVE AGX Orin (sm_87), CUDA 12.2.2, Ubuntu 20.04 ABI (glibc <= 2.31)
-Toolchain:        gcc/g++ 13 (focal toolchain PPA) for host C++, g++ 12 as CUDA host compiler, nvcc 12.2.2
+Orin Target:      NVIDIA DRIVE AGX Orin (sm_87), CUDA 12.8.1 toolkit, Ubuntu 20.04 ABI (glibc <= 2.31)
+Toolchain:        gcc/g++ 13 (focal toolchain PPA) for host C++, g++ 12 as CUDA host compiler, nvcc 12.8.1
+                  (cudaStreamBeginCaptureToGraph & friends require >= 12.8; upstream v0.8.6 CI matrix is 13.4)
 Gate:             AArch64 ELF64 / 0 PTX / sm_87 SASS only / static libstdc++ / GLIBC <= 2.31

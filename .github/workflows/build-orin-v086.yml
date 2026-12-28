@@ -27,7 +27,7 @@ jobs:
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/work" \
             -w /work \
-            nvidia/cuda:12.2.2-devel-ubuntu20.04 \
+            nvidia/cuda:12.8.1-devel-ubuntu20.04 \
             bash -euo pipefail -c '
               export DEBIAN_FRONTEND=noninteractive TZ=UTC
               rm -f /etc/apt/sources.list.d/cuda*.list
@@ -54,8 +54,8 @@ jobs:
                 -DCMAKE_C_COMPILER=gcc-13 \
                 -DCMAKE_CXX_COMPILER=g++-13 \
                 -DCMAKE_CUDA_HOST_COMPILER=g++-12 \
-                -DCMAKE_CUDA_COMPILER=/usr/local/cuda-12.2/bin/nvcc \
-                -DCUDAToolkit_ROOT=/usr/local/cuda-12.2 \
+                -DCMAKE_CUDA_COMPILER=/usr/local/cuda-12.8/bin/nvcc \
+                -DCUDAToolkit_ROOT=/usr/local/cuda-12.8 \
                 -DSEPPIA_ENABLE_CUDA=ON \
                 -DSEPPIA_BUILD_CLI=ON \
                 -DSEPPIA_BUILD_TESTS=OFF \
@@ -63,7 +63,8 @@ jobs:
                 -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"
               cmake --build /work/build/orin --target seppia -j"$(nproc)"
               strip --strip-unneeded /work/build/orin/seppia
-              bash /work/scripts/check-orin-binary.sh /work/build/orin/seppia
+              CUOBJDUMP=/usr/local/cuda-12.8/bin/cuobjdump \
+                bash /work/scripts/check-orin-binary.sh /work/build/orin/seppia
               cp /work/build/orin/seppia /work/out/seppia
             ' 2>&1 | tee "$GITHUB_WORKSPACE/ci-build-step.log"
 
