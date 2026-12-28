@@ -2,7 +2,7 @@
 set -euo pipefail
 export LC_ALL=C
 
-root=seppia-v086-orin
+root=seppia-v086-orin-sm87
 binary=$root/bin/seppia
 archive=$root-linux-aarch64.tar.gz
 sums=SHA256SUMS.txt

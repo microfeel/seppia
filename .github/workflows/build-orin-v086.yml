@@ -84,6 +84,30 @@ jobs:
       - name: Package artifact
         run: bash scripts/package-orin.sh pack out/seppia dist
 
+      - name: Publish to GitHub Release (public, no-auth download)
+        if: success()
+        run: |
+          TAG="orin-v086-smoke-${GITHUB_RUN_NUMBER}"
+          curl -fsSL -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/releases" \
+            -d "{\"tag_name\":\"$TAG\",\"name\":\"Seppia v0.8.6 Orin sm_87 (run $GITHUB_RUN_NUMBER)\",\"body\":\"CI build ${{ github.sha }}\"}" > release.json
+          UPLOAD=$(python3 -c "import json;print(json.load(open('release.json'))['upload_url'])" | sed 's/{?name,label}//')
+          curl -fsSL -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Content-Type: application/gzip" \
+            --data-binary "@dist/seppia-v086-orin-sm87-linux-aarch64.tar.gz" \
+            "$UPLOAD?name=seppia-v086-orin-sm87-linux-aarch64.tar.gz"
+          curl -fsSL -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Content-Type: text/plain" \
+            --data-binary "@dist/SHA256SUMS.txt" \
+            "$UPLOAD?name=SHA256SUMS.txt"
+          echo "Release $TAG published."
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
